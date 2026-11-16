@@ -3,9 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>X Motion Score</title>
+<title>X Motion Score 动态五线谱</title>
+<script>window.XMS_PUBLIC=1</script>
+<meta name="description" content="给钢琴演奏视频配上跟着音乐滚动的五线谱：选视频和谱子 PDF，自动对齐，导出 MP4。免费在线使用，电脑上用 Chrome 打开。">
+<meta property="og:title" content="X Motion Score 动态五线谱">
+<meta property="og:description" content="给钢琴演奏视频配上跟着音乐滚动的五线谱：选视频和谱子 PDF，自动对齐，导出 MP4。免费在线使用，电脑上用 Chrome 打开。">
+<meta property="og:image" content="https://hdhshj2883.github.io/motion-score/og.png">
+<meta property="og:url" content="https://hdhshj2883.github.io/motion-score/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307080c'/%3E%3Cpath d='M18 16 L46 48 M46 16 L18 48' stroke='%23fff' stroke-width='7' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Cormorant+Garamond:wght@300;400;500;600&family=Noto+Serif+SC:wght@300;500;700&display=swap" rel="stylesheet">
+<!-- 网络字体放到后台加载：国内打不开谷歌字体时，以前整页白屏等它超时；现在先用系统字体显示，字体到了再换上 -->
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Cormorant+Garamond:wght@300;400;500;600&family=Noto+Serif+SC:wght@300;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <script src="lib/opensheetmusicdisplay.min.js"></script>
 <script src="lib/mp4-muxer.min.js"></script>
 <script src="lib/mp4box.all.min.js"></script>
@@ -1712,7 +1722,9 @@ if(typeof module!=='undefined')module.exports=CHORDS;
   --f-num:"Barlow","Helvetica Neue",Arial,sans-serif;
   color-scheme:dark}
 *{box-sizing:border-box}
-[hidden]{display:none!important}   /* 带 hidden 的元素一律不显示（不然被下面写了 display 的样式盖掉） */
+[hidden]{display:none!important}
+#browserWarn{position:sticky;top:0;z-index:60;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 16px;background:#5a3a12;color:#fff;font-size:14px;line-height:1.5;text-align:center}
+#browserWarn button{padding:4px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.6);background:transparent;color:#fff;cursor:pointer}   /* 带 hidden 的元素一律不显示（不然被下面写了 display 的样式盖掉） */
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--f-ui)}
 .wrap{display:flex;gap:24px;padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));align-items:flex-start;justify-content:center;flex-wrap:wrap}
 .stage{position:relative;height:calc(100vh - 32px);aspect-ratio:9/16;max-width:100%;background:#000;overflow:hidden;outline:1px solid var(--line)}
@@ -1977,7 +1989,7 @@ input[type=text],input[type=number]{border-radius:12px;border-color:var(--glass-
           <div class="btns"><button id="bStopOmr" hidden>停止读谱</button><button id="bSaveXml" hidden>保存 MusicXML</button></div>
           <details class="more"><summary>谱子不是 PDF？其他方式</summary>
             <div class="moreIn"><div class="btns"><label class="file" id="lXml">用 MusicXML 文件<input type="file" id="fXml" accept=".xml,.musicxml,.mxl"></label><label class="file" id="lPdf">AI 识谱（PDF）<input type="file" id="fPdf" accept="application/pdf,.pdf"></label></div>
-            <div class="hint">MusicXML：打谱软件（MuseScore、Sibelius 等）导出的乐谱文件，最准确。AI 识谱：用 AI 看图识别，适合扫描件，速度慢一些。</div></div></details>
+            <div class="hint">MusicXML：打谱软件（MuseScore、Sibelius 等）导出的乐谱文件，最准确。<span id="aiHint">AI 识谱：用 AI 看图识别，适合扫描件，速度慢一些。</span></div></div></details>
         </div>
         <div class="group">
           <div class="gt">片头文字</div>
@@ -2938,7 +2950,14 @@ async function loadCloudList(){const box=$('cloudList');try{const j=await apiCal
     const d=document.createElement('button');d.textContent='删除';d.onclick=async()=>{if(d.dataset.sure!=='1'){d.dataset.sure='1';d.textContent='确定删除？';setTimeout(()=>{d.dataset.sure='';d.textContent='删除'},3000);return}
       try{await apiCall('/api/projects/'+p.id,{method:'DELETE'});if(p.id===cloudId)cloudId=null;loadCloudList()}catch(e){status('删除失败：'+e.message)}};
     row.append(n,o,d);box.append(row)}}catch(e){box.textContent='';const h=document.createElement('div');h.className='hint';h.textContent='读取云端项目失败：'+e.message;box.append(h)}}
-(async()=>{try{const r=await fetch('/api/me',{credentials:'same-origin'});if(!r.ok)return;const j=await r.json();if(!j||!('user' in j))return;
+// 公开网站（GitHub Pages，build.py 在页面开头写 window.XMS_PUBLIC=1）：没有 AI 识谱、没有账号服务器 → 藏起 AI 按钮，不去查账号
+if(window.XMS_PUBLIC){$('lPdf').hidden=true;$('aiHint').hidden=true}
+// 打开就检查浏览器：手机、微信里、旧浏览器导出不了视频，先在顶上说清楚（以前要等点了导出才提示）
+{const mobile=/Android|iPhone|iPad|iPod|MicroMessenger|Mobile/i.test(navigator.userAgent),noEnc=!window.VideoEncoder||!window.VideoFrame;
+  if(mobile||noEnc){const b=document.createElement('div');b.id='browserWarn';
+    b.textContent=(/MicroMessenger/i.test(navigator.userAgent)?'微信里打开的网页导出不了视频。':mobile?'手机上导出不了视频。':'这个浏览器导出不了视频。')+'请用电脑上最新版的 Chrome 或 Edge 打开这个网址。';
+    const x=document.createElement('button');x.textContent='知道了';x.onclick=()=>b.remove();b.append(x);document.body.prepend(b)}}
+if(!window.XMS_PUBLIC)(async()=>{try{const r=await fetch('/api/me',{credentials:'same-origin'});if(!r.ok)return;const j=await r.json();if(!j||!('user' in j))return;
   account.enabled=true;account.user=j.user;setAuthMode('login');renderAccount()}catch(e){}})();
 // 启动：外观设置自动恢复；有上次的项目就问要不要继续
 (async()=>{try{const im=await PDB.get('scoreBgImg');if(im)setBgImage(im,false);const look=await PDB.get('look');if(look)applyLook(look,false);const sc=await PDB.get('score');const meta=await PDB.get('meta');
