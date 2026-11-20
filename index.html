@@ -671,7 +671,7 @@ const VEC=(()=>{
     '∑':['rest',4],'Ó':['rest',2],'Œ':['rest',1],'‰':['rest',0.5],'≈':['rest',0.25],'®':['rest',0.125],
     '#':['acc',1],'b':['acc',-1],'n':['acc',0],'Ü':['acc',2],'‹':['acc',2],'º':['acc',-2],
     '&':['clef','G'],'?':['clef','F'],'B':['clef','C'],
-    'c':['tsym',[4,4]],'C':['tsym',[2,2]],'™':['dot'],'.':['dot?'],'{':['brace'],
+    'c':['tsym',[4,4]],'C':['tsym',[2,2]],'™':['dot'],'.':['dot?'],'˜':['dot?'],'{':['brace'],
     'U':['ferm',1],'u':['ferm',-1],'~':['gliss'],'>':['accent']};
   for(let d=0;d<10;d++)SONATA[String(d)]=['tdig',d];
   const SMUFL={0xE0A4:['head',1],0xE0A3:['head',2],0xE0A2:['head',4],0xE240:['flag',1],0xE241:['flag',1],0xE242:['flag',2],0xE243:['flag',2],0xE244:['flag',3],0xE245:['flag',3],
@@ -686,7 +686,7 @@ const VEC=(()=>{
     0xE10E:['acc',1],0xE113:['acc',0],0xE114:['acc',-1],0xE127:['dot'],0xE12B:['head',4],0xE12C:['head',2],0xE12D:['head',1],
     0xE190:['flag',1],0xE191:['flag',2],0xE192:['flag',3],0xE194:['flag',1],0xE195:['flag',2],0xE196:['flag',3],
     0xE19A:['clef','C'],0xE19C:['clef','F'],0xE19E:['clef','G'],0xE09A:['tsym',[4,4]],0xE09B:['tsym',[2,2]]};   // Emmentaler：C44 在前、C22（¢）在后
-  const MUSICFONT=/MScore|Opus|Sonata|Maestro|Petrucci|Helsinki|Reprise|Inkpen|Jazz|Engraver|November|Golden|Broadway|Bravura|Leland|Petaluma|Emmentaler|Gonville|Finale|Ash|Sebastian/i;
+  const MUSICFONT=/MScore|Opus|Sonata|Maestro|Petrucci|Helsinki|Reprise|Inkpen|Jazz|Engraver|November|Golden|Broadway|Bravura|Leland|Petaluma|Emmentaler|Gonville|Finale|Ash|Sebastian|Chaconne|Kousaku|Toccata|Anastasia|Pmusic/i;   // Chaconne、Kousaku、Toccata 等也是 Finale 的 Sonata 键位字体
   function classify(g){
     const cp=g.ch?g.ch.codePointAt(0):0;
     if(/^MScore$/i.test(g.font)&&MSCORE2[cp])return MSCORE2[cp];
@@ -776,7 +776,8 @@ const VEC=(()=>{
           const ok=onRight?Math.abs(st.x-h.x)<=0.9&&Math.abs(st.y0-h.y)<sp*0.5:st.x>h.x+h.w*0.6&&st.x<h.x+h.w+0.6&&Math.abs(st.y1-h.y)<sp*0.5;
           if(!ok)continue;const endY=onRight?st.y0:st.y1;if(st.heads.some(o=>Math.abs(o.y-endY)<sp*0.4))continue;
           const d={...h,dup:true,stem:st};st.heads.push(d);heads.push(d);break}}
-      const beams=v.paths.filter(p=>p.kind==='fill'&&!p.curved&&p.pts.length>=4&&p.pts.length<=6&&inSys(p.bbox[1])).filter(p=>{const w=p.bbox[2]-p.bbox[0],h=p.bbox[3]-p.bbox[1];
+      // 符杠可以越过两行之间的分界线一点（音很高 / 很低时）：只有符干末端碰到的才算，所以放宽不会算到别的行
+      const beams=v.paths.filter(p=>p.kind==='fill'&&!p.curved&&p.pts.length>=4&&p.pts.length<=6&&p.bbox[3]>=yTop-sp*2.5&&p.bbox[1]<yBot+sp*2.5).filter(p=>{const w=p.bbox[2]-p.bbox[0],h=p.bbox[3]-p.bbox[1];
         if(w<=sp*0.8||w>sp*40)return false;const yy=beamYat(p,(p.bbox[0]+p.bbox[2])/2);return yy&&yy[1]-yy[0]<sp*1.2&&h<sp*8});   // 细长的平行四边形；整页背景之类的不算
       const flags=S.filter(s=>s.t==='flag');
       // 每个符尾只归最近的那根符干（否则会被左右相邻的符干重复计算）
@@ -790,6 +791,7 @@ const VEC=(()=>{
           const d=up?mid-st.far:st.far-mid;if(d>-sp*0.4&&d<sp*3.2){nb++;st.bms.push(b)}}
         const nf=flags.filter(f=>f.x>st.x-sp*0.6&&f.x<st.x+sp*1.6&&Math.abs(f.y-st.far)<sp*2.5&&flagOwner(f)===st).reduce((a,f)=>a+f.v,0);
         st.beams=nb;st.flags=nf;
+        if(globalThis.DBGS&&st.x>DBGS[0]&&st.x<DBGS[1]&&st.y0>DBGS[2]&&st.y0<DBGS[3])console.log('ST',st.x.toFixed(1),st.y0.toFixed(1),st.y1.toFixed(1),'dir',st.dir,'nb',nb,'nf',nf,'heads',JSON.stringify(st.heads.map(h=>[h.ch,+h.x.toFixed(1),+h.y.toFixed(1)])),'bms',JSON.stringify(st.bms.map(b=>b.bbox.map(x=>+x.toFixed(1)))));
         const base=Math.max(...st.heads.map(h=>h.v));
         chords.push({x:Math.min(...st.heads.map(h=>h.x)),heads:st.heads,stem:st,dur:base>=2?base:1/Math.pow(2,nb+nf),grace:st.heads.every(h=>h.grace),staff:st.heads.every(h=>h.staff===st.heads[0].staff)?st.heads[0].staff:staffOf(st.heads.reduce((a,h)=>a+h.y,0)/st.heads.length)})}
       // 符杠组：同一根符杠连着的符干（并查集）
@@ -799,7 +801,13 @@ const VEC=(()=>{
         for(const l of byBeam.values())for(let i=1;i<l.length;i++)par.set(f(l[i]),f(l[0]));
         let gid=0;const ids=new Map();for(const st of sts){if(!(st.bms||[]).length)continue;const r=f(st);if(!ids.has(r))ids.set(r,++gid);st.bg=ids.get(r)}}
       // 没有符干的符头（全音符）：同一谱表、x 一样的归成一个和弦
-      for(const h of heads)if(!h.stem){const c=chords.find(c=>!c.stem&&c.staff===h.staff&&Math.abs(c.x-h.x)<sp*0.8);if(c){c.heads.push(h);c.x=Math.min(c.x,h.x)}else chords.push({x:h.x,heads:[h],stem:null,dur:h.v,grace:h.grace,staff:h.staff})}
+      for(const h of heads.filter(h=>!h.stem).sort((a,b)=>a.x-b.x)){const c=chords.find(c=>!c.stem&&c.staff===h.staff&&Math.abs(c.x-h.x)<sp*0.8)
+        ||chords.find(c=>!c.stem&&c.staff===h.staff&&c.dur===h.v&&Math.abs(c.x-h.x)<sp*1.7&&c.heads.some(g=>Math.abs(g.y-h.y)<=sp*0.6));   // 二度错开摆在旁边的全音符：横向隔一个符头宽、高度正好差一度，还是同一个和弦
+      if(c){c.heads.push(h);c.x=Math.min(c.x,h.x)}else chords.push({x:h.x,heads:[h],stem:null,dur:h.v,grace:h.grace,staff:h.staff})}
+      // 没符干的和弦两两再并一次：二度错开的那个音如果先自成一组，旁边的主列要并过来
+      for(let i=chords.length-1;i>=0;i--){const a=chords[i];if(a.stem)continue;
+        const b=chords.find(o=>o!==a&&!o.stem&&o.staff===a.staff&&o.dur===a.dur&&Math.abs(o.x-a.x)<sp*1.7&&o.heads.some(g=>a.heads.some(h=>Math.abs(g.y-h.y)<=sp*0.6)));
+        if(b){b.heads.push(...a.heads);b.x=Math.min(b.x,a.x);chords.splice(i,1)}}
       // 跨两个谱表的和弦（一根符干连着上下两个谱表的音）：拆成两个和弦，下面的音归低音谱表，节奏一样（和原谱的画法一致）
       if(stvs.length===2)for(const c of chords.slice()){if(!c.stem||c.grace||c.heads.length<2)continue;
         const hs=c.heads.slice().sort((p,q)=>p.y-q.y);let gi=-1,gap=0;for(let i=1;i<hs.length;i++){const g=hs[i].y-hs[i-1].y;if(g>gap){gap=g;gi=i}}
@@ -815,6 +823,10 @@ const VEC=(()=>{
           const R2=chords.filter(c=>c.stem&&c.stem.x>b.bbox[2]-0.5&&c.stem.x<b.bbox[2]+sp*3&&c.stem.y0<cy+sp*3&&c.stem.y1>cy-sp*3).sort((p,q)=>p.stem.x-q.stem.x)[0];
           if(L2&&R2&&L2!==R2){if(L2.trem){if(L2.tremPair===R2)L2.tremN++;continue}
             L2.trem=R2.trem=true;L2.tremPair=R2;L2.tremN=1;L2.tremDisp=L2.dur;R2.tremDisp=R2.dur;L2.tremRole='S';R2.tremRole='E';R2.tremFrom=L2;L2.dur/=2;R2.dur/=2}}}
+      // 空心音符（二分、全音符）之间连着符杠：空心音符不会用符杠连，这一定是双音震音（斜杠直接画在两根符干上）
+      {const grp=new Map();for(const c of chords){if(!c.stem||c.trem||c.grace||!(c.stem.bms||[]).length||c.dur<2)continue;const g=c.stem.bg;if(!g)continue;if(!grp.has(g))grp.set(g,[]);grp.get(g).push(c)}
+        for(const l of grp.values()){if(l.length!==2)continue;const [L2,R2]=l.sort((p,q)=>p.x-q.x);
+          L2.trem=R2.trem=true;L2.tremPair=R2;L2.tremN=Math.min(3,L2.stem.bms.length);L2.tremDisp=L2.dur;R2.tremDisp=R2.dur;L2.tremRole='S';R2.tremRole='E';R2.tremFrom=L2;L2.dur/=2;R2.dur/=2}}
       // 附点：在符头右边、同一高度带
       const hasDot=sym.some(s=>s.t==='dot');   // 有专门的附点字形（Opus 的 ™）时，句点 . 是断奏点
       const dotsAll=S.filter(s=>s.t==='dot'||s.t==='dot?'&&!hasDot);
@@ -822,7 +834,7 @@ const VEC=(()=>{
       for(const d of dotsAll){let best=null,bx2=-1e9;
         for(const c of chords)for(const h of c.heads){const r=h.x+h.w;if(r>d.x+0.2||r<d.x-sp*2.6||Math.abs(d.y-h.y)>sp*0.6)continue;if(r>bx2){bx2=r;best=c}}
         if(best){(best.dotList=best.dotList||[]).push(d);d.used=true}}
-      for(const c of chords)if(c.dotList){const xs=[...new Set(c.dotList.map(d=>Math.round(d.x/(sp*0.6))))].length;c.dots=Math.min(xs,2);c.dur*=xs>=2?1.75:1.5}
+      for(const c of chords)if(c.dotList){const xs=[...new Set(c.dotList.map(d=>Math.round(d.x/(sp*0.6))))].length;c.dots=Math.min(xs,2);const f=xs>=2?1.75:1.5;c.dur*=f;if(c.tremDisp)c.tremDisp*=f}
       // 休止符
       const rests=S.filter(s=>s.t==='rest').map(r=>({x:r.x,y:r.y,dur:r.v,rest:true,staff:staffOf(r.y),grace:r.size<normal*0.8}));
       // 小号休止符：旁边有小音符（提示声部 / 装饰）才跟着当小音符；单独一个小休止符是排版缩小的普通休止符，要算拍子
@@ -871,7 +883,9 @@ const VEC=(()=>{
         return {x0:o.x,x1:x1+sp*0.5,staff:staffOf(below?o.y-sp*3:o.y+sp*3),shift}});
       // 连音记号
       // 连音数字：音乐字体里的，加上普通文字字体里的小号数字（MuseScore 用斜体文字写连音数字）；行首的小节号排除
-      const tups=S.filter(s=>s.t==='tup').concat(v.glyphs.filter(g=>/^[2-9]$/.test(g.ch)&&!MUSICFONT.test(g.font)&&g.size<sp*3.2&&inSys(g.y)&&g.x>stvs[0].x0+sp*6&&g.x<stvs[0].x1).map(g=>({...g,t:'tup',v:+g.ch})));
+      // 文字字体里的数字：多位数（速度 ♩=62、小节号 12）和等号后面的数字不是连音数字
+      const numNb=g=>!globalThis.NO_NUMNB&&v.glyphs.some(o=>o!==g&&/^[0-9=]$/.test(o.ch)&&Math.abs(o.y-g.y)<g.size*0.4&&Math.abs(o.x-g.x)<g.size*0.9);
+      const tups=S.filter(s=>s.t==='tup').concat(v.glyphs.filter(g=>/^[2-9]$/.test(g.ch)&&!MUSICFONT.test(g.font)&&g.size<sp*3.2&&inSys(g.y)&&g.x>stvs[0].x0+sp*6&&g.x<stvs[0].x1&&!numNb(g)).map(g=>({...g,t:'tup',v:+g.ch})));
       // 反复记号：谱线中间的两个点（SMuFL 的 repeatDots，或者两个 repeatDot），在小节线左边 = 反复结束，右边 = 反复开始
       const reps=[];
       {const rd=S.filter(x=>x.t==='rdots'||x.t==='rdot');
@@ -1033,6 +1047,7 @@ const VEC=(()=>{
           // 临时记号：符头左边、同一高度；本小节内一直有效
           const mAcc={};
           const evs=[];
+          if(globalThis.DBGC===bars.length+1)console.log('CH',JSON.stringify(chords.map(c=>[+c.x.toFixed(1),c.heads.length,c.dur,c.stem?[c.stem.beams,c.stem.flags,c.stem.dir]:null,c.trem?1:0,c.dots||0,c.staff])));
           for(const c of chords.sort((p,q)=>p.x-q.x)){
             const ps=[];
             for(const h of c.heads.sort((p,q)=>q.y-p.y)){
@@ -1171,6 +1186,7 @@ const VEC=(()=>{
         const fmt=q=>+q.toFixed(4);
         // 超拍的声部：如果有完整的时间参照，按各音在时间轴上的位置重算时值（谱面画法和时值不一致时的兜底）
         for(const o of out)for(const v of o.voices){if(sumv(v)<=L+1e-6||!known.length||v.some(e=>e.tup))continue;
+          if(globalThis.DBGR)console.log('RETIME bar',bars.length+1,'L',L,'sum',sumv(v),JSON.stringify(v.map(e=>[+e.x.toFixed(1),e.rest?'r':e.ps.join('+'),e.dur,e.real])));
           const ts2=v.map(e=>tAt(e.x));if(ts2.some(t=>t===null))continue;
           const q=t=>Math.round(t*8)/8;let ok=true;const nd=v.map((e,i)=>{const d=q((i+1<v.length?ts2[i+1]:L)-ts2[i]);if(d<=0)ok=false;return d});
           if(ok&&near(nd.reduce((a,b)=>a+b,0)+q(ts2[0]),L,1e-6))v.forEach((e,i)=>{e.real=e.dur=nd[i]})}
