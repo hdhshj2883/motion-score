@@ -2096,10 +2096,15 @@ input[type=text],input[type=number]{border-radius:12px;border-color:var(--glass-
 
       <div class="pane" data-pane="look" role="tabpanel" hidden>
         <div class="group">
+          <div class="gt">画面样式</div>
+          <div class="btns"><button data-sstyle="classic">标准白谱</button><button data-sstyle="band">琴键上白谱</button></div>
+          <div class="hint" id="sstyleHint">标准白谱：白音符直接叠在画面上，谱号跟着谱子一起流走。要做成参考视频那样，点「琴键上白谱」。</div>
+        </div>
+        <div class="group">
           <div class="gt">谱子细节</div>
           <div class="hint">谱子大小、高度位置在“02 画面”里调。</div>
           <div class="row"><label>上下谱表间距 <span id="vGap">自动</span></label><input type="range" id="sGap" min="0" max="14" step="0.5" value="0"></div>
-          <div class="row"><label>播放线位置 <span id="vPH"></span></label><input type="range" id="sPH" min="0.3" max="0.8" step="0.01" value="0.5"></div>
+          <div class="row"><label>播放线位置 <span id="vPH"></span></label><input type="range" id="sPH" min="0.16" max="0.8" step="0.01" value="0.5"></div>
           <div class="btns"><button data-endhold="1">结尾停住</button><button data-endhold="0">结尾滚出去</button></div>
           <div class="row"><label>谱子阴影（背景浅时调深） <span id="vShadow"></span></label><input type="range" id="sShadow" min="0" max="1" step="0.05" value="0.35"></div>
         </div>
@@ -2121,7 +2126,7 @@ input[type=text],input[type=number]{border-radius:12px;border-color:var(--glass-
         <div class="group">
           <div class="gt">音符发光</div>
           <div class="btns"><button data-glow="on">开</button><button data-glow="off">关</button></div>
-          <div class="btns"><button data-gstyle="star">星芒</button><button data-gstyle="soft">柔光</button></div>
+          <div class="btns"><button data-gstyle="star">星芒</button><button data-gstyle="soft">柔光</button><button data-gstyle="bloom">白光</button></div>
           <div class="row"><label>发光亮度 <span id="vGlow"></span></label><input type="range" id="sGlow" min="0.2" max="2" step="0.05" value="1.2"></div>
           <div class="row"><label>发光大小 <span id="vGlowSize"></span></label><input type="range" id="sGlowSize" min="0.5" max="2.5" step="0.05" value="1.3"></div>
         </div>
@@ -2174,8 +2179,8 @@ const shadowCv=document.createElement('canvas'),sctx=shadowCv.getContext('2d');
 let drawLong=[],drawShort=[],prepItems=null,prepBeats=null,prepPos=null;const LONG_W=400;
 function prepDraw(){
   if(prepItems!==items){prepItems=items;drawLong=items.filter(i=>i.w>LONG_W);drawShort=items.filter(i=>i.w<=LONG_W).sort((p,q)=>p.x-q.x);prepBeats=null}
-  if(prepBeats!==beats||prepPos!==beatPos){prepBeats=beats;prepPos=beatPos;for(const it of items)it.rt=it.always||it.grow?0:beatToTime(it.revealBeat);for(const hd of heads)hd.rt=beatToTime(hd.revealBeat)+(hd.delay||0);for(const ar of arps)ar.rt=beatToTime(ar.beat)}}
-let heads=[],arps=[],glowStyle='star',titleMode='intro',endHold=true,glowOn=true,isUploadedScore=false,scoreChords=[],scoreExtraH=0;
+  if(prepBeats!==beats||prepPos!==beatPos){prepBeats=beats;prepPos=beatPos;for(const it of items)it.rt=it.always||it.grow?0:beatToTime(it.revealBeat);for(const hd of heads){const b=hd.revealBeat+(hd.delay||0);hd.rt=beatToTime(b);hd.t1=beatToTime(b+(hd.dur>0?hd.dur:0.5));if(!(hd.t1>hd.rt+0.2))hd.t1=hd.rt+0.2}for(const ar of arps)ar.rt=beatToTime(ar.beat)}}
+let heads=[],arps=[],glowStyle='star',titleMode='intro',endHold=true,glowOn=true,isUploadedScore=false,scoreChords=[],scoreExtraH=0,scoreStyle='classic',lookBeforeBand=null;
 const marks={slur:true,pedal:true,chord:true,dyn:true,roman:true,ahead:true,slurGrow:true,gliss:true};   // slurGrow：连线跟着弹奏从左往右长出来   // ahead：后面的音符提前显示，弹到时发光（参考视频的样子）；关掉＝弹到才出现
 let HDR_X=0,GL_BEAT=0,aligning=null,alignSeq=0,bgFrame=null,hadAlign=false,alignBadge=null;   // hadAlign：这份谱子已经对齐过一次
 let exportRes=1080;   // 导出清晰度   // bgFrame：导出时当背景的解码帧 {f:VideoFrame, rot:旋转角}   // aligning：正在听音乐对齐时的进度文字（这时谱子先不显示）；alignSeq：只认最新一次对齐的结果   // GL_BEAT：当前拍位，给刮奏的生长动画用   // 谱头（谱号、调号、拍号）右边界，谱子流过去时谱头钉在左边
@@ -2198,6 +2203,12 @@ const starSprite=(()=>{const c=document.createElement('canvas'),s=512,m=s/2;c.wi
     g.fillStyle=l;g.beginPath();g.moveTo(-len/2,0);g.lineTo(0,-w/2);g.lineTo(len/2,0);g.lineTo(0,w/2);g.closePath();g.fill();g.restore()};
   ray(s,7,1,0);ray(s*0.92,7,1,Math.PI/2);ray(s*0.38,4,0.7,Math.PI/4);ray(s*0.38,4,0.7,-Math.PI/4);
   return c})();
+// 白光：正在响的音上停着的柔和白晕（没有星芒、没有粉紫）
+const bloomSprite=(()=>{const c=document.createElement('canvas'),s=256,m=s/2;c.width=c.height=s;const g=c.getContext('2d');
+  const r=g.createRadialGradient(m,m,0,m,m,m);
+  r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.16,'rgba(255,255,255,.78)');r.addColorStop(.42,'rgba(255,255,255,.22)');r.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=r;g.fillRect(0,0,s,s);return c})();
+let bandGeom=null,bandGeomSrc=null;
 let tapMode=false,taps=[],videoFile=null;
 
 try{const s=JSON.parse(localStorage.getItem('taps')||'null');if(s&&s.length>1)applyTaps(s)}catch(e){}
@@ -2318,6 +2329,8 @@ async function loadScore(src){
     it.always=!isNote&&tag!=='text'&&(staffLine||barLine||el.closest('.vf-connector,.vf-brace,.vf-clef,.vf-timesignature')||bx+r.width<firstX);
     it.revealBeat=it.always?-1:xToBeat(bx+Math.min(4,r.width*0.5));
     it.hdr=it.always&&bx+r.width<firstX+2&&r.width<firstX;   // 谱号、调号、拍号、大括号
+    // 拍号经常是文字，上面那条把文字排除了：谱头区域里的谱号 / 拍号 / 调号 / 括号都钉在左边
+    if(!it.hdr&&el.closest('.vf-clef,.vf-timesignature,.vf-keysignature,.vf-brace,.vf-connector')&&bx<firstX+8&&r.width<Math.max(firstX*1.25,48))it.hdr=true;
     // 谱面标记分类，用于单独开关
     // 连线和渐强渐弱线：跟着弹奏从左往右画出来
     it.grow=!!el.closest('.vf-curve,.vf-line');
@@ -2334,6 +2347,13 @@ async function loadScore(src){
           const hd=heads.find(h=>Math.abs(h.cx-cx)<2&&Math.abs(h.cy-cy)<2);if(hd&&!pts.includes(hd))pts.push(hd)}}
       if(pts.length<2)continue;pts.sort((a,b)=>b.cy-a.cy);const step=0.05;pts.forEach((h,i)=>h.delay=i*step);
       arps.push({x:Math.min(...pts.map(h=>h.cx))-11*osmd.zoom,y0:pts[0].cy+4,y1:pts[pts.length-1].cy-4,beat:pts[0].revealBeat,dur:(pts.length-1)*step+0.04})}}catch(e){console.warn('arpeggio',e)}
+  // 每个符头响多久（拍）：白光要一直亮到这个音结束，不能只闪一下
+  try{const headAt=new Map();for(const hd of heads)headAt.set(Math.round(hd.cx/2)+'|'+Math.round(hd.cy/2),hd);
+    const findHead=(cx,cy)=>{const x=Math.round(cx/2),y=Math.round(cy/2);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const hd=headAt.get((x+dx)+'|'+(y+dy));if(hd&&Math.abs(hd.cx-cx)<2.5&&Math.abs(hd.cy-cy)<2.5)return hd}return null};
+    for(const row of osmd.GraphicSheet.MeasureList)for(const gm of row||[])if(gm)for(const se of gm.staffEntries)for(const gve of se.graphicalVoiceEntries)for(const gn of gve.notes){
+      const sn=gn.sourceNote;if(!sn||(sn.isRest&&sn.isRest()))continue;let dur=0.5;try{dur=(sn.Length&&sn.Length.RealValue?sn.Length.RealValue:0.125)*4}catch(e){}
+      const el=gn.getSVGGElement&&gn.getSVGGElement();if(!el)continue;
+      for(const nh of el.querySelectorAll('.vf-notehead')){const r=nh.getBoundingClientRect();const hd=findHead(r.left-sr.left+r.width/2,r.top-sr.top+r.height/2);if(hd)hd.dur=Math.max(hd.dur||0,dur)}}}catch(e){console.warn('note dur',e)}
   // 排版程序在单行模式下会把踏板记号放到很远的下方：挪回低音谱表下面
   // 刮奏（glissando）：画成波浪线，从起音弹下去开始，到落音时正好长到落音（“动态连线”开着时）；跨左右手的也画
   {const gmap=new Map(),U=10*osmd.zoom;
@@ -2466,6 +2486,25 @@ function zoomAt(t){
   return 1+S.zoom*5*ease(t/(video.duration||1));
 }
 let _lnb=null,_lnbSrc=null;const lastNoteBeat=()=>{if(_lnbSrc!==scoreNotes){_lnbSrc=scoreNotes;_lnb=Math.max(...scoreNotes.map(n=>n.b))}return _lnb};
+// 琴键上白谱：谱线高度、谱头左右边界（谱号钉在左边时用）
+function bandLayout(){
+  if(bandGeomSrc===items&&bandGeom)return bandGeom;
+  bandGeomSrc=items;const byY={};
+  for(const i of items)if(i.always&&i.h<1.6&&i.w>30&&i.text==null&&!i.draw){const y=Math.round(i.y);byY[y]=(byY[y]||0)+i.w}
+  let lines=Object.keys(byY).filter(y=>byY[y]>(scoreW||1)*0.3).map(Number).sort((a,b)=>a-b);
+  if(lines.length<5)lines=Object.keys(byY).filter(y=>byY[y]>(scoreW||1)*0.08).map(Number).sort((a,b)=>a-b);
+  const hdrItems=items.filter(i=>i.hdr);
+  let chordTop=null;for(const i of items)if(i.kind==='chord')chordTop=chordTop==null?i.y:Math.min(chordTop,i.y);
+  bandGeom={lines,top:lines.length?lines[0]:40,bot:lines.length?lines[lines.length-1]:scoreH*0.7,
+    hdrLeft:hdrItems.length?Math.min(...hdrItems.map(i=>i.x)):0,hdrRight:hdrItems.length?Math.max(...hdrItems.map(i=>i.x+i.w)):0,chordTop};
+  return bandGeom}
+// 开头从黑淡入、结尾淡出。预览和导出都走 drawFrame，所以两边一样
+function frameVeil(t){
+  const dur=(videoReady()&&isFinite(video.duration)&&video.duration>0.5)?video.duration:(items.length?beatToTime(totalBeats())+1.2:0);
+  const fin=0.5,fout=1.55,sm=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+  let v=t<fin?1-sm(t/fin):0;
+  if(dur>fin+fout+0.3){const left=dur-t;if(left<fout)v=Math.max(v,1-sm(Math.max(0,left/fout)))}
+  return v}
 function drawFrame(at){
   const t=(at??now())+S.lead,beat=timeToBeat(t);GL_BEAT=beat;
   // 背景：先整块涂黑（视频画面画不出来时也不会把上一帧留在画面上叠影），再画视频
@@ -2494,67 +2533,120 @@ function drawFrame(at){
   if(beat>=0){phX=beatToX(beat);if(endHold&&scoreNotes.length){const lb=lastNoteBeat();if(beat>lb)phX=Math.min(phX,beatToX(lb))}}   // 结尾停住：最后一个音弹完，谱子停在那儿
   else phX=cursorPts[0].x;   // 第一个音响起之前：谱子停在第一个音上不动，声音一响才开始流动（不做滑入，不然没声音时谱子在动，看起来和视频对不上）
   const camX=phX-lw*S.ph;
+  const band=scoreStyle==='band',geo=band?bandLayout():null;
+  const useStatic=!!(geo&&geo.lines.length>=5);
+  const pinCam=geo&&geo.hdrRight>geo.hdrLeft+1?geo.hdrLeft-6:0;
+  const hdrScreen=band&&geo&&geo.hdrRight>geo.hdrLeft+1?Math.min(W*0.42,(geo.hdrRight-pinCam)*k+14):0;
+  const staffY=useStatic?new Set(geo.lines):null;
+  const isStaffLine=it=>!!(staffY&&it.always&&it.h<1.6&&it.w>30&&it.text==null&&!it.draw&&staffY.has(Math.round(it.y)));
   const lh=Math.ceil((scoreH+scoreExtraH)*k)+40;if(layer.width!==W||layer.height!==lh){layer.width=W;layer.height=lh}
   lctx.setTransform(1,0,0,1,0,0);lctx.globalAlpha=1;lctx.clearRect(0,0,layer.width,layer.height);
   lctx.fillStyle=lctx.strokeStyle='#fff';
   prepDraw();
+  // 谱线铺满画面（谱号钉住时，流走的分段谱线不会在左边留下缺口）
+  const drawStaticStaff=(x0,x1)=>{if(!useStatic||x1<=x0)return;lctx.save();lctx.setTransform(1,0,0,1,0,0);lctx.beginPath();lctx.rect(x0,0,x1-x0,layer.height);lctx.clip();
+    lctx.setTransform(k,0,0,k,-camX*k,20);lctx.globalAlpha=1;lctx.strokeStyle='#fff';lctx.lineWidth=0.9;lctx.beginPath();
+    const a=camX-40,b=camX+lw+40;for(const y of geo.lines){lctx.moveTo(a,y+0.35);lctx.lineTo(b,y+0.35)}lctx.stroke();lctx.restore()};
   // 只看画面里的图元：长图元（谱线、长连线）每次都看，其余按横坐标二分直接跳到画面左边
-  const visit=it=>{
-    if(it.x>camX+lw||it.x+it.w<camX-4)return;
+  let pinning=false;
+  const visit=(it,cam)=>{
+    if(cam==null)cam=camX;
+    if(band&&!pinning&&(it.hdr||isStaffLine(it)))return;   // 谱头另画，钉在左边；谱线用整条的
+    if(it.x>cam+lw+8||it.x+it.w<cam-8)return;
     if(it.kind&&!marks[it.kind])return;
     let a=1,dy=0,clip=false;
     if(it.grow&&marks.slurGrow){   // 动态连线：画到播放线前一点
       const end=phX+S.slurAhead;if(end<=it.x)return;
       if(end<it.x+it.w){clip=true;lctx.save();lctx.setTransform(1,0,0,1,0,0);lctx.beginPath();
-        lctx.rect((it.x-camX)*k-3,0,(end-it.x)*k+3,layer.height);lctx.clip()}
+        lctx.rect((it.x-cam)*k-3,0,(end-it.x)*k+3,layer.height);lctx.clip()}
     }else if(marks.ahead||it.always){}
     else{
       const dt=t-it.rt;
       if(dt<0)return;
       a=Math.min(1,dt/0.22);dy=(1-a)*(1-a)*6;
     }
-    lctx.globalAlpha=a;
-    const m=it.m;lctx.setTransform(m.a*k,m.b*k,m.c*k,m.d*k,m.e*k-camX*k,m.f*k+20+dy*k);   // 直接用数字，不每帧新建矩阵
+    lctx.globalAlpha=a;lctx.fillStyle=lctx.strokeStyle='#fff';
+    const m=it.m;lctx.setTransform(m.a*k,m.b*k,m.c*k,m.d*k,m.e*k-cam*k,m.f*k+20+dy*k);   // 直接用数字，不每帧新建矩阵
+    // 正在弹到的连线加一圈柔和白边，跟着播放线走
+    if(glowStyle==='bloom'&&it.kind==='slur'&&it.p&&phX>=it.x-10&&phX<=it.x+it.w+10){lctx.save();lctx.globalAlpha=Math.min(0.5,a*0.45*Math.max(0.4,S.glow));lctx.lineWidth=Math.max((it.lw||1)*3.2,3.5);lctx.lineCap='round';lctx.strokeStyle='#fff';lctx.stroke(it.p);lctx.restore();lctx.globalAlpha=a}
     if(it.draw){it.draw(lctx);if(clip)lctx.restore();return}
     if(it.text!=null){lctx.font=it.font;lctx.textAlign=it.anchor==='middle'?'center':it.anchor==='end'?'right':'left';lctx.fillText(it.text,it.tx,it.ty);return}
     if(it.fill)lctx.fill(it.p);
     if(it.stroke){lctx.lineWidth=it.lw;lctx.stroke(it.p)}
     if(clip)lctx.restore();
   };
+  if(useStatic)drawStaticStaff(0,W);
   for(const it of drawLong)visit(it);
   {const x0=camX-LONG_W;let lo=0,hi=drawShort.length;while(lo<hi){const mid=(lo+hi)>>1;if(drawShort[mid].x<x0)lo=mid+1;else hi=mid}
    for(let i=lo;i<drawShort.length;i++){const it=drawShort[i];if(it.x>camX+lw)break;visit(it)}}
   lctx.setTransform(1,0,0,1,0,0);lctx.globalAlpha=1;
-  // 左右渐隐
+  // 左右渐隐。琴键上白谱：左边不把谱头一起隐掉，只让流到谱号下面的音符淡出去
   lctx.globalCompositeOperation='destination-out';
-  // 左边渐隐（谱头不钉住，跟着谱子一起流走）
-  const FW=W*0.16;
-  let g=lctx.createLinearGradient(0,0,FW,0);g.addColorStop(0,`rgba(0,0,0,${Math.min(1,Math.max(0,camX+lw*0.02)/60)})`);g.addColorStop(1,'rgba(0,0,0,0)');
-  lctx.fillStyle=g;lctx.fillRect(0,0,FW,layer.height);
-  g=lctx.createLinearGradient(W*0.94,0,W,0);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.8)');
-  lctx.fillStyle=g;lctx.fillRect(W*0.94,0,W*0.06,layer.height);
-  lctx.globalCompositeOperation='source-over';
+  const FW=band?Math.max(hdrScreen,24):W*0.16;
+  const fadeW=Math.max(20,W*0.03);
+  if(band){
+    if(hdrScreen>4){lctx.fillStyle='#000';lctx.fillRect(0,0,hdrScreen,layer.height);
+      const gf=lctx.createLinearGradient(hdrScreen,0,hdrScreen+fadeW,0);gf.addColorStop(0,'rgba(0,0,0,.9)');gf.addColorStop(1,'rgba(0,0,0,0)');lctx.fillStyle=gf;lctx.fillRect(hdrScreen,0,fadeW,layer.height)}
+    const gr=lctx.createLinearGradient(W*0.94,0,W,0);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.8)');
+    lctx.fillStyle=gr;lctx.fillRect(W*0.94,0,W*0.06,layer.height);
+    lctx.globalCompositeOperation='source-over';
+    if(hdrScreen>4)drawStaticStaff(0,hdrScreen+fadeW);   // 淡出擦掉的谱线补回来，音符仍留在淡出里
+    pinning=true;for(const it of items)if(it.hdr&&!isStaffLine(it))visit(it,pinCam);pinning=false;
+  }else{
+    let g=lctx.createLinearGradient(0,0,FW,0);g.addColorStop(0,`rgba(0,0,0,${Math.min(1,Math.max(0,camX+lw*0.02)/60)})`);g.addColorStop(1,'rgba(0,0,0,0)');
+    lctx.fillStyle=g;lctx.fillRect(0,0,FW,layer.height);
+    g=lctx.createLinearGradient(W*0.94,0,W,0);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.8)');
+    lctx.fillStyle=g;lctx.fillRect(W*0.94,0,W*0.06,layer.height);
+    lctx.globalCompositeOperation='source-over';
+  }
   // 阴影：谱子缩小成黑色剪影再放大回来（便宜的模糊），代替很慢的 shadowBlur
   const ly=Math.round(H*S.y)-20;
+  let win=null;
+  if(band&&useStatic){   // 半透明深色带子，视频从谱子后面透出来；当前小节再压暗一格，框出正在弹的位置
+    const sp=10*(osmd.zoom||1);
+    const topY=Math.min(geo.top-sp*2.7,geo.chordTop==null?geo.top-sp*2.7:geo.chordTop-sp*0.55);
+    const botY=geo.bot+sp*2.15,feather=Math.max(18,22*(k/1.7));
+    const bandTop=ly+20+topY*k,bandBot=ly+20+botY*k;
+    ctx.save();
+    const grd=ctx.createLinearGradient(0,bandTop-feather,0,bandBot+feather);
+    grd.addColorStop(0,'rgba(0,0,0,0)');grd.addColorStop(.14,'rgba(0,0,0,.48)');grd.addColorStop(.5,'rgba(0,0,0,.52)');grd.addColorStop(.86,'rgba(0,0,0,.48)');grd.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=grd;ctx.fillRect(0,bandTop-feather,W,(bandBot-bandTop)+feather*2);
+    let mi=0;for(let i=0;i<measStarts.length-1;i++)if(measStarts[i]<=beat+1e-6)mi=i;
+    const mb0=measStarts[mi]||0,mb1=measStarts[Math.min(mi+1,measStarts.length-1)];
+    let sx0=(beatToX(mb0)-camX)*k,sx1=(beatToX(mb1==null?mb0+(BPB||4):mb1)-camX)*k,maxW=W*0.42;
+    if(!(sx1>sx0+8)||sx1-sx0>maxW){const px=(phX-camX)*k;sx0=px-maxW*0.32;sx1=px+maxW*0.68}
+    sx0=Math.max(hdrScreen+2,sx0);sx1=Math.min(W-8,sx1);
+    if(sx1>sx0+12){ctx.fillStyle='rgba(0,0,0,.20)';ctx.fillRect(sx0,bandTop,sx1-sx0,Math.max(0,bandBot-bandTop));win={sx0,sx1,top:bandTop,bot:bandBot}}
+    ctx.restore()}
   if(S.shadow>0){const sw=Math.max(1,Math.round(W/5)),sh=Math.max(1,Math.round(lh/5));if(shadowCv.width!==sw||shadowCv.height!==sh){shadowCv.width=sw;shadowCv.height=sh}
     sctx.globalCompositeOperation='source-over';sctx.clearRect(0,0,sw,sh);sctx.imageSmoothingEnabled=true;sctx.drawImage(layer,0,0,sw,sh);
     sctx.globalCompositeOperation='source-in';sctx.fillStyle='#000';sctx.fillRect(0,0,sw,sh);
     ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.globalAlpha=Math.min(1,S.shadow*1.6);
     ctx.drawImage(shadowCv,-3,ly+2,W+6,lh+4);if(S.shadow>0.5){ctx.globalAlpha=Math.min(1,(S.shadow-0.5)*2);ctx.drawImage(shadowCv,-6,ly+3,W+12,lh+8)}ctx.restore()}
   ctx.save();ctx.globalAlpha=0.96;ctx.drawImage(layer,0,ly);ctx.restore();
-  // 发光动效：音符出现的瞬间亮一下，约 0.7 秒淡掉
+  if(win){ctx.save();ctx.strokeStyle='rgba(255,255,255,.72)';ctx.lineWidth=Math.max(1.25,W/1080*1.5);ctx.strokeRect(win.sx0+0.5,win.top+0.5,win.sx1-win.sx0,win.bot-win.top);ctx.restore()}
+  // 发光：星芒 / 柔光是出现时亮一下；白光停在正在响的音上，跟着播放线走
   if(glowOn&&S.glow>0){
     ctx.save();ctx.globalCompositeOperation='lighter';
-    const R=34*k*S.glowSize;
+    const R=34*k*S.glowSize,bloom=glowStyle==='bloom',sprite=bloom?bloomSprite:glowSprite;
     for(const hd of heads){
-      const dt=t-hd.rt;if(dt<0||dt>0.7)continue;
-      const X=(hd.cx-camX)*k,Y=Math.round(H*S.y)+hd.cy*k;if(X<-R||X>W+R)continue;
-      const a=(dt<0.06?dt/0.06:Math.pow(1-(dt-0.06)/0.64,2))*S.glow*(hd.w||1)*Math.min(1,Math.max(0,X/FW)),sz=R*(0.75+0.35*Math.min(1,dt/0.12));
-      ctx.globalAlpha=Math.min(1,a);
-      if(glowStyle==='star'){   // 星芒：小一圈柔光打底，再叠一个会轻微闪烁、转动的十字星
-        ctx.drawImage(glowSprite,X-sz*0.6,Y-sz*0.6,sz*1.2,sz*1.2);
-        const tw=1+0.18*Math.sin(dt*22+hd.cx),ss=sz*1.55*tw;ctx.save();ctx.translate(X,Y);ctx.rotate(((hd.cx*7)%13-6)*0.012+dt*0.25);ctx.drawImage(starSprite,-ss,-ss,ss*2,ss*2);ctx.restore()}
-      else ctx.drawImage(glowSprite,X-sz,Y-sz,sz*2,sz*2);
+      const X=(hd.cx-camX)*k,Y=Math.round(H*S.y)+hd.cy*k;
+      if(bloom){
+        const t1=hd.t1||hd.rt+0.45;if(t<hd.rt||t>t1)continue;if(X<-R*1.5||X>W+R*1.5)continue;
+        const attack=Math.min(1,(t-hd.rt)/0.05),release=Math.min(1,Math.max(0,(t1-t)/0.16));
+        const edge=band?Math.min(1,Math.max(0,(X-hdrScreen)/28)):Math.min(1,Math.max(0,X/FW));
+        const a=attack*release*Math.min(1,S.glow)*(0.62+0.38*(hd.w||1))*edge,sz=R*0.82;
+        ctx.globalAlpha=Math.min(0.72,a);ctx.drawImage(sprite,X-sz,Y-sz,sz*2,sz*2);
+        ctx.globalAlpha=Math.min(0.55,a*0.7);ctx.drawImage(sprite,X-sz*0.38,Y-sz*0.38,sz*0.76,sz*0.76);
+      }else{
+        const dt=t-hd.rt;if(dt<0||dt>0.7)continue;if(X<-R||X>W+R)continue;
+        const a=(dt<0.06?dt/0.06:Math.pow(1-(dt-0.06)/0.64,2))*S.glow*(hd.w||1)*Math.min(1,Math.max(0,X/FW)),sz=R*(0.75+0.35*Math.min(1,dt/0.12));
+        ctx.globalAlpha=Math.min(1,a);
+        if(glowStyle==='star'){   // 星芒：小一圈柔光打底，再叠一个会轻微闪烁、转动的十字星
+          ctx.drawImage(glowSprite,X-sz*0.6,Y-sz*0.6,sz*1.2,sz*1.2);
+          const tw=1+0.18*Math.sin(dt*22+hd.cx),ss=sz*1.55*tw;ctx.save();ctx.translate(X,Y);ctx.rotate(((hd.cx*7)%13-6)*0.012+dt*0.25);ctx.drawImage(starSprite,-ss,-ss,ss*2,ss*2);ctx.restore()}
+        else ctx.drawImage(glowSprite,X-sz,Y-sz,sz*2,sz*2);
+      }
     }
     // 琶音：一道光沿着琶音线从最低音往上走到最高音
     for(const ar of arps){const dt=t-ar.rt;if(dt<0||dt>ar.dur+0.45)continue;
@@ -2562,13 +2654,14 @@ function drawFrame(at){
       const p=Math.min(1,dt/ar.dur),fade=dt>ar.dur?Math.max(0,1-(dt-ar.dur)/0.45):1,yh=Y0+(Y1-Y0)*p;
       const gr=ctx.createLinearGradient(0,Y0,0,yh);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(1,`rgba(255,255,255,${0.85*fade*Math.min(1,S.glow)})`);
       ctx.globalAlpha=1;ctx.strokeStyle=gr;ctx.lineWidth=Math.max(2,3*k);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(X,Y0);ctx.lineTo(X,yh);ctx.stroke();
-      const hs=R*0.55;ctx.globalAlpha=fade*Math.min(1,S.glow);ctx.drawImage(glowSprite,X-hs,yh-hs,hs*2,hs*2)}
+      const hs=R*0.55;ctx.globalAlpha=fade*Math.min(1,S.glow);ctx.drawImage(sprite,X-hs,yh-hs,hs*2,hs*2)}
     ctx.restore();
   }
   drawTitle(t);
   if(alignBadge&&aligning&&!exporting){const sc=Math.min(W,H)/1080,fs=Math.round(26*sc),txt='正在重新对齐…';ctx.save();ctx.font=`500 ${fs}px -apple-system,"PingFang SC",sans-serif`;const tw=ctx.measureText(txt).width;
     ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(W/2-tw/2-fs*0.8,fs*0.8,tw+fs*1.6,fs*1.9);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,W/2,fs*1.75);ctx.restore()}
   if(exporting&&!isMember())drawWatermark();
+  if(band){const veil=frameVeil(t);if(veil>0.004){ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=veil;ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);ctx.restore()}}
 }
 // 视频在画面里的位置和大小（裁剪）：先按“填满 / 完整显示”定基本大小，再乘“放大”；“左右 / 上下位置”决定露出视频的哪一部分
 // 视频区域：全屏时是整个画面；分屏时是下面（或上面）那一块
@@ -2610,7 +2703,7 @@ function drawGuide(){const sc=Math.min(W,H)/1080,hasV=videoReady();ctx.save();
   rows.forEach(([txt,done],i)=>{ctx.font=`500 ${Math.round(34*sc)}px -apple-system,"PingFang SC",sans-serif`;ctx.fillStyle=done?'rgba(185,215,180,.95)':'rgba(255,255,255,.9)';ctx.fillText(txt,cx,cy-lh*0.6+i*lh)});
   ctx.restore()}
 function drawTitle(t){
-  if(titleMode==='keep')return drawTitleKeep(t);
+  if(titleMode==='keep')return scoreStyle==='band'?drawTitleBand(t):drawTitleKeep(t);
   const a=Math.min(1,Math.max(0,(t+0.6)/0.8))*Math.min(1,Math.max(0,(beatToTime(PICKUP)+2.2-t)/0.8));
   if(a<=0)return;
   // 标题：居中，曲名 + 后面跟一个小一号的作者 / 歌手名；字体和和弦名一致（Cormorant Garamond 细衬线，中文用 Noto Serif SC）
@@ -2644,6 +2737,20 @@ function drawTitleKeep(t){
   ctx.font=`500 ${T1}px ${FT}`;ctx.fillText(title,x0,y);
   if(comp){ctx.globalAlpha=a*0.85;ctx.font=`400 ${T2}px ${FT}`;ctx.fillText(comp,x0+w1+T2*0.6,y)}
   if(sub){ctx.globalAlpha=a*0.8;ctx.font=`400 ${T3}px ${FT}`;let x=(W-w3)/2;for(const ch of sub){ctx.fillText(ch,x,y+gap);x+=ctx.measureText(ch).width+sp}}
+  ctx.restore()}
+// 琴键上白谱的标题：一直停在画面上方，没有深色底，字直接叠在视频上
+function drawTitleBand(t){
+  const title=$('iTitle').value,comp=$('iComposer').value,sub=$('iSubtitle').value.trim(),sc=Math.min(W,H)/1080;if(!title&&!comp&&!sub)return;
+  const FT='"Cormorant Garamond","Noto Serif SC","Songti SC",serif';
+  const T1=Math.round(68*sc),T2=Math.round(32*sc),T3=Math.round(18*sc),gap=sub?T3*2.05:0,y=H*0.30;
+  ctx.save();ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.fillStyle='#fff';
+  ctx.font=`500 ${T1}px ${FT}`;const w1=title?ctx.measureText(title).width:0;
+  ctx.font=`400 ${T2}px ${FT}`;const w2=comp?ctx.measureText(comp).width+T2*0.55:0;
+  const x0=(W-w1-w2)/2;
+  ctx.globalAlpha=1;if(title){ctx.font=`500 ${T1}px ${FT}`;ctx.fillText(title,x0,y)}
+  if(comp){ctx.globalAlpha=.92;ctx.font=`400 ${T2}px ${FT}`;ctx.fillText(comp,x0+w1+T2*0.55,y-T1*0.04)}
+  if(sub){const spc=T3*0.42;ctx.font=`500 ${T3}px ${FT}`;ctx.globalAlpha=.78;const w3=ctx.measureText(sub).width+spc*Math.max(0,sub.length-1);let x=(W-w3)/2;
+    for(const ch of sub){ctx.fillText(ch,x,y+gap);x+=ctx.measureText(ch).width+spc}}
   ctx.restore()}
 // 没有视频时的结束时间：最后一拍之后 2 秒
 const clockEnd=()=>items.length?beatToTime(totalBeats())+2:0;
@@ -2816,16 +2923,48 @@ $('bCropReset').onclick=()=>{fitMode='cover';markFit();for(const id of ['sCropL'
 const markBg=()=>document.querySelectorAll('[data-bg]').forEach(b=>b.classList.toggle('primary',b.dataset.bg===bgMode));
 document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{bgMode=b.dataset.bg;markBg()});markBg();
 
+// 琴键上白谱：一条可选样式。谱号钉在左边，白光停在正在响的音上，深色带子衬在谱子后面，开头结尾变黑
+function markScoreStyle(){document.querySelectorAll('[data-sstyle]').forEach(b=>b.classList.toggle('primary',b.dataset.sstyle===scoreStyle));
+  const h=$('sstyleHint');if(!h)return;
+  h.textContent=scoreStyle==='band'
+    ?'正在用「琴键上白谱」：深色带子贴在琴键上方，白音符叠在视频上。谱号和拍号钉在左边，音符往左流，正在弹的音发白光。开头从黑淡入，结尾淡出。高度和大小还能在左边画面上拖，或到「02 画面」里调。副标题在「01 素材」里改。'
+    :'标准白谱：白音符直接叠在画面上，谱号跟着谱子一起流走。要做成参考视频那样，点「琴键上白谱」。'}
+function applyScoreStyle(style){
+  if(style!=='band'&&style!=='classic'||style===scoreStyle)return;
+  if(style==='band'){
+    lookBeforeBand=getLook();scoreStyle='band';
+    setMarks({roman:false,pedal:false,chord:true,ahead:true,slur:true,slurGrow:false,dyn:true,gliss:true});
+    glowOn=true;glowStyle='bloom';titleMode='keep';endHold=true;zoomMode='off';
+    markGlow();markEnd();markMarks();markZoomAll();
+    if(orientNow!=='portrait'){const b=document.querySelector('[data-orient="portrait"]');if(b)b.click()}
+    if(layoutMode!=='full'){const b=document.querySelector('[data-layout="full"]');if(b)b.click()}
+    fitMode='cover';markFit();bgMode='video';markBg();
+    for(const id of ['sCropL','sCropR','sCropT','sCropB'])setSlider(id,0);
+    setSlider('sCropZ',1);setSlider('sCropX',0.5);setSlider('sCropY',0.5);
+    setSlider('sShadow',0);setSlider('sPH',0.30);setSlider('sGlow',1.15);setSlider('sGlowSize',1.2);
+    setSlider('sScale',orientNow==='portrait'?1.72:1.05);setSlider('sY',orientNow==='portrait'?0.355:0.16);
+    status('已换成「琴键上白谱」。谱子在琴键上方的深色带子里，可以拖动微调高度');
+  }else{
+    const prev=lookBeforeBand;lookBeforeBand=null;
+    if(prev){prev.scoreStyle='classic';applyLook(prev,true)}
+    else{scoreStyle='classic';if(glowStyle==='bloom'){glowStyle='soft';markGlow()}}
+    scoreStyle='classic';
+    status('已换回标准白谱');
+  }
+  markScoreStyle();scheduleSave()}
+document.querySelectorAll('[data-sstyle]').forEach(b=>b.onclick=()=>applyScoreStyle(b.dataset.sstyle));
+markScoreStyle();
+
 // ---------- 外观设置：读写（自动保存、预设共用） ----------
 const LOOK_SLIDERS={sVidH:'vidH',sCropL:'cropL',sCropR:'cropR',sCropT:'cropT',sCropB:'cropB',sCropZ:'cropZ',sCropX:'cropX',sCropY:'cropY',sScale:'scale',sY:'y',sPH:'ph',sShadow:'shadow',sGlow:'glow',sGlowSize:'glowSize',sZoom:'zoom',sEvery:'every',sFx:'fx',sFy:'fy',sLead:'lead'};
-function getLook(){const o={sliders:{},staffGap,marks:{...marks},glowOn,glowStyle,titleMode,endHold,subtitle:$('iSubtitle').value,zoomMode,bgMode,orientMode,exportRes,fitMode,layoutMode,scoreBg,vidFill,outName:$('nOutName').value,outAuto:autoOutName};for(const id in LOOK_SLIDERS)o.sliders[id]=+$(id).value;return o}
+function getLook(){const o={sliders:{},staffGap,marks:{...marks},glowOn,glowStyle,titleMode,endHold,scoreStyle,subtitle:$('iSubtitle').value,zoomMode,bgMode,orientMode,exportRes,fitMode,layoutMode,scoreBg,vidFill,outName:$('nOutName').value,outAuto:autoOutName};for(const id in LOOK_SLIDERS)o.sliders[id]=+$(id).value;return o}
 function applyLook(o,withLead){if(!o)return;
   if(withLead&&typeof o.outName==='string'){$('nOutName').value=o.outName;autoOutName=o.outAuto||''}   // 文件名只跟项目走，不跟预设走
   for(const id in o.sliders||{}){if(id==='sLead'&&!withLead)continue;if($(id))setSlider(id,o.sliders[id])}
   if(o.marks)Object.assign(marks,o.marks);markMarks();
   if(typeof o.glowOn==='boolean'){glowOn=o.glowOn;markGlow()}
   if(typeof o.endHold==='boolean'){endHold=o.endHold;markEnd()}
-  if(o.glowStyle)glowStyle=o.glowStyle;if(o.titleMode)titleMode=o.titleMode;if(typeof o.subtitle==='string')$('iSubtitle').value=o.subtitle;markGlow();
+  if(o.glowStyle)glowStyle=o.glowStyle;if(o.titleMode)titleMode=o.titleMode;if(o.scoreStyle==='band'||o.scoreStyle==='classic')scoreStyle=o.scoreStyle;if(typeof o.subtitle==='string')$('iSubtitle').value=o.subtitle;markGlow();markScoreStyle();
   if(o.zoomMode){zoomMode=o.zoomMode;markZoomAll()}
   if(o.bgMode){bgMode=o.bgMode;markBg()}
   if(o.fitMode){fitMode=o.fitMode;markFit()}
