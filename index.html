@@ -662,6 +662,14 @@ const VEC=(()=>{
           cur=[];break}
         case OPS.endPath:cur=[];break;
       }}
+    // PDFium 重新保存时会把音乐字体改成 FEFAFB62163 这种哈希名（正文的 Palatino 还留着原名）。
+    // 名字对不上就看这一页的字形：大量 œ ˙ Œ ‰ 是 Sonata 键位；大量旧私有区码位是 MuseScore 2。
+    const sig=new Set(['œ','˙','∑','Ó','Œ','‰','≈','®','Ÿ','Ù']),stat=new Map();
+    for(const g of glyphs){let s=stat.get(g.font);if(!s)stat.set(g.font,s={n:0,sig:0,m2:0});s.n++;
+      if(sig.has(g.ch))s.sig++;const cp=g.ch?g.ch.codePointAt(0):0;if(cp>=0xE000&&cp<=0xF8FF&&MSCORE2[cp])s.m2++}
+    for(const g of glyphs){if(MUSICFONT.test(g.font))continue;const s=stat.get(g.font);if(!s)continue;
+      if(s.m2>=6&&s.m2/s.n>=0.3)g.musicKind='mscore2';
+      else if(s.sig>=4&&s.sig/s.n>=0.2)g.musicKind='sonata'}
     return {W,H,glyphs,paths}}
 
   // ---------- 字形 → 音乐符号 ----------
@@ -687,13 +695,16 @@ const VEC=(()=>{
     0xE190:['flag',1],0xE191:['flag',2],0xE192:['flag',3],0xE194:['flag',1],0xE195:['flag',2],0xE196:['flag',3],
     0xE19A:['clef','C'],0xE19C:['clef','F'],0xE19E:['clef','G'],0xE09A:['tsym',[4,4]],0xE09B:['tsym',[2,2]]};   // Emmentaler：C44 在前、C22（¢）在后
   const MUSICFONT=/MScore|Opus|Sonata|Maestro|Petrucci|Helsinki|Reprise|Inkpen|Jazz|Engraver|November|Golden|Broadway|Bravura|Leland|Petaluma|Emmentaler|Gonville|Finale|Ash|Sebastian|Chaconne|Kousaku|Toccata|Anastasia|Pmusic/i;   // Chaconne、Kousaku、Toccata 等也是 Finale 的 Sonata 键位字体
+  const isMusic=g=>MUSICFONT.test(g.font)||!!g.musicKind;
   function classify(g){
     const cp=g.ch?g.ch.codePointAt(0):0;
-    if(/^MScore$/i.test(g.font)&&MSCORE2[cp])return MSCORE2[cp];
+    if((/^MScore$/i.test(g.font)||g.musicKind==='mscore2')&&MSCORE2[cp])return MSCORE2[cp];
     if(cp>=0xE000&&cp<=0xF8FF&&SMUFL[cp])return SMUFL[cp];
-    if(!MUSICFONT.test(g.font))return null;
+    if(!MUSICFONT.test(g.font)&&g.musicKind!=='sonata')return null;
     if(/Text/i.test(g.font)){if(/^[0-9]$/.test(g.ch))return ['tup',+g.ch];return null}   // OpusText 里的数字是连音记号
     if(/Special/i.test(g.font)){if(g.ch==='™')return ['dot'];if(g.ch==='“'||g.ch==='”')return ['ottava',8];if(g.ch==='‘')return ['ottava',-8];if(g.ch===':')return ['ottcont'];if(g.ch==='%')return ['head',4];if(g.ch==='∏')return ['arp'];if(g.ch==='{')return ['brace'];return null}
+    // 哈希名的 Sonata 字体里，八度记号的 “8” 常被映成 •（Mac 的 option-8），和拍号里的数字 8 不是同一个字
+    if(g.musicKind==='sonata'&&g.ch==='•')return ['ottava',0];
     return SONATA[g.ch]||null}
   // 平行四边形（符杠）在 x 处的上下沿
   function beamYat(b,x){const pts=b.pts.slice(0,4);const xs=pts.map(p=>p[0]),xa=Math.min(...xs),xb=Math.max(...xs);
@@ -755,6 +766,9 @@ const VEC=(()=>{
         bx.push(l.x)}
       bx.sort((a,b)=>a-b);const bars=[];for(const x of bx){if(bars.length&&x-bars[bars.length-1]<sp*1.5)bars[bars.length-1]=x;else bars.push(x)}
       if(!bars.length||bars[bars.length-1]<stvs[0].x1-sp*2)bars.push(stvs[0].x1);
+      // 行尾换拍号时，小节线后面只剩拍号、谱线还延伸过去：不要多出一小节空白
+      if(bars.length>=2){const a=bars[bars.length-2],b=bars[bars.length-1];
+        if(b-a<sp*8&&!S.some(s=>(s.t==='head'||s.t==='rest')&&s.x>a+sp*0.35&&s.x<b-0.2))bars.pop()}
       // 符头、符干、符杠
       const normal=sp*4;   // Opus 正常字号 ≈ 4 个线距
       // 两行谱中间的音：看加线连着哪一行（左手的高音写在低音谱上方、加线一直连到低音谱，离高音谱反而更近）
@@ -787,8 +801,14 @@ const VEC=(()=>{
       for(const st of stems){if(!st.heads.length)continue;
         const hy=st.heads.map(h=>h.y),up=Math.min(...hy)>st.y0+sp*0.8;   // 符头在下面 → 符干朝上
         st.dir=up?-1:1;st.far=up?st.y0:st.y1;
-        let nb=0;st.bms=[];for(const b of beams){if(st.x<b.bbox[0]-0.5||st.x>b.bbox[2]+0.5)continue;const yy=beamYat(b,st.x);if(!yy)continue;const mid=(yy[0]+yy[1])/2;
-          const d=up?mid-st.far:st.far-mid;if(d>-sp*0.4&&d<sp*3.2){nb++;st.bms.push(b)}}
+        // 符杠尽头有时停在符干前面一点点；同一层符杠被画成两块重叠的填充时不能数成两层（否则十六分会被看成三十二分）
+        const reach=Math.max(1.8,sp*0.48),hits=[];
+        for(const b of beams){if(st.x<b.bbox[0]-reach||st.x>b.bbox[2]+reach)continue;
+          const xx=Math.max(b.bbox[0],Math.min(st.x,b.bbox[2])),yy=beamYat(b,xx);if(!yy)continue;const mid=(yy[0]+yy[1])/2;
+          const d=up?mid-st.far:st.far-mid;if(d>-sp*0.4&&d<sp*3.2)hits.push({b,mid})}
+        hits.sort((a,b)=>a.mid-b.mid);const levels=[];
+        for(const h of hits){const lv=levels[levels.length-1];if(lv&&Math.abs(h.mid-lv.mid)<sp*0.22)lv.n++;else levels.push({mid:h.mid,n:1})}
+        let nb=levels.length;st.bms=hits.map(h=>h.b);
         const nf=flags.filter(f=>f.x>st.x-sp*0.6&&f.x<st.x+sp*1.6&&Math.abs(f.y-st.far)<sp*2.5&&flagOwner(f)===st).reduce((a,f)=>a+f.v,0);
         st.beams=nb;st.flags=nf;
         if(globalThis.DBGS&&st.x>DBGS[0]&&st.x<DBGS[1]&&st.y0>DBGS[2]&&st.y0<DBGS[3])console.log('ST',st.x.toFixed(1),st.y0.toFixed(1),st.y1.toFixed(1),'dir',st.dir,'nb',nb,'nf',nf,'heads',JSON.stringify(st.heads.map(h=>[h.ch,+h.x.toFixed(1),+h.y.toFixed(1)])),'bms',JSON.stringify(st.bms.map(b=>b.bbox.map(x=>+x.toFixed(1)))));
@@ -872,20 +892,24 @@ const VEC=(()=>{
       const ts=[];for(const t of tsigs.sort((a,b)=>a.x-b.x))if(!ts.length||t.x-ts[ts.length-1].x>sp*2)ts.push(t);
       // 8va：“8va” 字样 + 后面一条横线（结尾带竖钩）→ 线下那个谱表的音高 +1 个八度
       // 8va（谱表上方，往上移八度）、8vb（谱表下方，往下移八度）、行首的 (8)（上一行的八度线延续过来：在谱表上方=8va，下方=8vb）
+      // 八度虚线有的是细笔画，有的是一串很短的填充矩形（PDFium 导出）。加线更宽，这里不要
+      const dashes=v.paths.filter(p=>!p.curved&&p.bbox[3]-p.bbox[1]<0.95&&p.bbox[2]-p.bbox[0]>1.1&&p.bbox[2]-p.bbox[0]<sp*1.6).map(p=>({y:(p.bbox[1]+p.bbox[3])/2,x0:p.bbox[0],x1:p.bbox[2]}));
       const ott=S.filter(s=>s.t==='ottava'||s.t==='ottcont').filter((o,i,A)=>!A.some((q,j)=>j<i&&Math.abs(q.x-o.x)<sp*3&&Math.abs(q.y-o.y)<sp*2)).map(o=>{   // 同一处两个八度字形（有的字体“8”和“va”分开画）只算一个
-        let v=o.v;if(o.t==='ottcont'){const si=staffOf(o.y),st=stvs[si];v=o.y<st.top?8:-8}
-        const below=v<0,ln=strokes.filter(p=>isH(p)&&p.bbox[1]>o.y-sp*2.7&&p.bbox[1]<o.y+sp*1.0&&p.bbox[0]>o.x-sp*0.6&&p.bbox[0]<o.x+sp*6&&p.bbox[2]-p.bbox[0]>sp*0.4).sort((a,b)=>b.bbox[2]-a.bbox[2])[0];   // 虚线可能在字形中间高度，也可能在基线下面一点（8vb）
+        let v=o.v;if(o.t==='ottcont'||!v){const si=staffOf(o.y),st=stvs[si];if(!v&&o.y>st.top-sp*0.4&&o.y<st.bot+sp*0.4)return null;v=o.y<(st.top+st.bot)/2?8:-8}
+        const below=v<0,near=dashes.filter(p=>p.y>o.y-sp*2.4&&p.y<o.y+sp*1.2&&p.x0>o.x-sp*0.8&&p.x0<o.x+sp*6);
+        const ln=near.sort((a,b)=>b.x1-a.x1)[0];   // 虚线可能在字形中间高度，也可能在基线上面一点（8）或下面一点（8vb）
+        if(!ln&&!o.v)return null;   // 只有一个 •、旁边没有虚线：不是八度记号
         const shift=v===8?7:v===15?14:v===-8?-7:v===-15?-14:7;
-        // 虚线有的软件是一段一段画的：同一高度、首尾挨着的短线一直接下去，接到最后一段（结尾的小竖钩不管）
-        let x1=ln?ln.bbox[2]:o.x+sp*4;
-        if(ln){const y=ln.bbox[1],segs=strokes.filter(p=>isH(p)&&Math.abs(p.bbox[1]-y)<0.4&&p.bbox[0]>=ln.bbox[0]).sort((a,b)=>a.bbox[0]-b.bbox[0]);
-          for(const p of segs){if(p.bbox[0]>x1+sp*1.6)break;x1=Math.max(x1,p.bbox[2])}}
-        return {x0:o.x,x1:x1+sp*0.5,staff:staffOf(below?o.y-sp*3:o.y+sp*3),shift}});
+        // 虚线一段一段画：同一高度、空隙不大就接下去。小节之间分开的短 8vb 不要连成一条
+        let x1=ln?ln.x1:o.x+sp*4;
+        if(ln){const y=ln.y,segs=dashes.filter(p=>Math.abs(p.y-y)<0.7&&p.x0>=ln.x0-0.4).sort((a,b)=>a.x0-b.x0);
+          for(const p of segs){if(p.x0>x1+sp*1.6)break;x1=Math.max(x1,p.x1)}}
+        return {x0:o.x,x1:x1+sp*0.5,staff:staffOf(below?o.y-sp*3:o.y+sp*3),shift}}).filter(Boolean);
       // 连音记号
       // 连音数字：音乐字体里的，加上普通文字字体里的小号数字（MuseScore 用斜体文字写连音数字）；行首的小节号排除
       // 文字字体里的数字：多位数（速度 ♩=62、小节号 12）和等号后面的数字不是连音数字
       const numNb=g=>!globalThis.NO_NUMNB&&v.glyphs.some(o=>o!==g&&/^[0-9=]$/.test(o.ch)&&Math.abs(o.y-g.y)<g.size*0.4&&Math.abs(o.x-g.x)<g.size*0.9);
-      const tups=S.filter(s=>s.t==='tup').concat(v.glyphs.filter(g=>/^[2-9]$/.test(g.ch)&&!MUSICFONT.test(g.font)&&g.size<sp*3.2&&inSys(g.y)&&g.x>stvs[0].x0+sp*6&&g.x<stvs[0].x1&&!numNb(g)).map(g=>({...g,t:'tup',v:+g.ch})));
+      const tups=S.filter(s=>s.t==='tup').concat(v.glyphs.filter(g=>/^[2-9]$/.test(g.ch)&&!isMusic(g)&&g.size<sp*3.2&&inSys(g.y)&&g.x>stvs[0].x0+sp*6&&g.x<stvs[0].x1&&!numNb(g)).map(g=>({...g,t:'tup',v:+g.ch})));
       // 反复记号：谱线中间的两个点（SMuFL 的 repeatDots，或者两个 repeatDot），在小节线左边 = 反复结束，右边 = 反复开始
       const reps=[];
       {const rd=S.filter(x=>x.t==='rdots'||x.t==='rdot');
@@ -979,7 +1003,7 @@ const VEC=(()=>{
             const y=(pa2[1]+lo[1]+mo[1])/3;let si2=staffOf(y);if(stvs.length>1&&y>stvs[0].bot&&y<stvs[1].top)si2=0;
             wedges.push({type:apexX<openX?'cresc':'dim',x0:Math.min(apexX,openX),x1:Math.max(apexX,openX),staff:si2})}}}
       // 速度标记：“= 数字”（任何字体，比如 Sibelius 的粗体、MuseScore 的文字字体），在本行谱表上方
-      const tempos=[];{const eqs=v.glyphs.filter(g=>g.ch==='='&&inSys(g.y)&&g.y<stvs[0].top);
+      const tempos=[];{const eqs=v.glyphs.filter(g=>(g.ch==='='||g.ch==='»'&&isMusic(g))&&inSys(g.y)&&g.y<stvs[0].top);   // 有的音乐字体里等号被映成 »
         for(const eq of eqs){const ds=v.glyphs.filter(x=>/[0-9]/.test(x.ch)&&near(x.y,eq.y,2)&&x.x>eq.x&&x.x<eq.x+sp*10).sort((a,b)=>a.x-b.x);
           let num='',lastX=eq.x;for(const d of ds){if(d.x-lastX>sp*3)break;num+=d.ch;lastX=d.x+d.w}const bpm=+num;if(bpm>=20&&bpm<=400)tempos.push({x:eq.x,bpm})}}
       return {tempos,reps,wedges,dyns,stvs,sp,bars,chords,rests,clefs,baseAt,key,keyCh,ts,ott,tups,beams,curves,staffOf,accs:accs.filter(a=>!a.key),strokes:strokes.filter(p=>inSys(p.bbox[1])),polys:v.paths.filter(p=>p.kind==='stroke'&&!p.curved&&p.pts.length>=3&&p.pts.length<=5&&inSys(p.bbox[1]))}})}
@@ -1240,6 +1264,8 @@ const VEC=(()=>{
         const dyn=S.dyns.filter(d=>d.x>a-sp&&d.x<b-sp).map(d=>{const t=tAt(d.x+sp);return [t===null?0:Math.max(0,Math.min(L-0.01,Math.round(t*4)/4)),d.s]});
         bars.push({time:(tstr||time),_meter:time,rh:txt[0]||'',lh:txt[1]||'',chords:[],dyn,key:keyNew,tempo:(S.tempos.find(t=>t.x>=a-sp*3&&t.x<b-sp)||{}).bpm||(bars.length?null:tempo),_L:L,
           _rs:S.reps.some(r=>r.side==='start'&&Math.abs(r.x-a)<sp*0.6),_re:S.reps.some(r=>r.side==='end'&&Math.abs(r.x-b)<sp*0.6)})}
+      // 换拍号写在本行最后一条小节线后面（下一行开头还会再印一次）：提前记住，下一小节用新拍号
+      {const tail=S.ts.filter(t=>t.x>=edges[edges.length-1]-sp*0.4).sort((a,b)=>a.x-b.x);if(tail.length)meter=[tail[tail.length-1].num,tail[tail.length-1].den]}
       // 跨行连音线
       tieOpen.clear();for(const c of S.chords)for(const h of c.heads)if(h.tieOut)tieOpen.set(c.staff+':'+h.step,h.alt)}
     // 反复记号：按演奏顺序展开（演奏会把反复段弹两遍，谱子也要排两遍，才能和视频对上）
