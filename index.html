@@ -679,7 +679,7 @@ const VEC=(()=>{
     '∑':['rest',4],'Ó':['rest',2],'Œ':['rest',1],'‰':['rest',0.5],'≈':['rest',0.25],'®':['rest',0.125],
     '#':['acc',1],'b':['acc',-1],'n':['acc',0],'Ü':['acc',2],'‹':['acc',2],'º':['acc',-2],
     '&':['clef','G'],'?':['clef','F'],'B':['clef','C'],
-    'c':['tsym',[4,4]],'C':['tsym',[2,2]],'™':['dot'],'.':['dot?'],'˜':['dot?'],'{':['brace'],
+    'c':['tsym',[4,4,'common']],'C':['tsym',[2,2,'cut']],'™':['dot'],'.':['dot?'],'˜':['dot?'],'{':['brace'],
     'U':['ferm',1],'u':['ferm',-1],'~':['gliss'],'>':['accent']};
   for(let d=0;d<10;d++)SONATA[String(d)]=['tdig',d];
   const SMUFL={0xE0A4:['head',1],0xE0A3:['head',2],0xE0A2:['head',4],0xE240:['flag',1],0xE241:['flag',1],0xE242:['flag',2],0xE243:['flag',2],0xE244:['flag',3],0xE245:['flag',3],
@@ -888,7 +888,7 @@ const VEC=(()=>{
         const bot=tdig.filter(e=>e.y>d.y+sp*1.2&&e.y<d.y+sp*2.8&&Math.abs(e.x-d.x)<sp*2.5).sort((a,b)=>a.x-b.x);
         if(!bot.length)continue;top.concat(bot).forEach(e=>e.used=true);
         tsigs.push({x:d.x,num:+top.map(e=>e.v).join(''),den:+bot.map(e=>e.v).join('')})}
-      for(const t of tsyms)if(staffOf(t.y)===0)tsigs.push({x:t.x,num:t.v[0],den:t.v[1]});
+      for(const t of tsyms)if(staffOf(t.y)===0)tsigs.push({x:t.x,num:t.v[0],den:t.v[1],sym:t.v[2]||null});
       const ts=[];for(const t of tsigs.sort((a,b)=>a.x-b.x))if(!ts.length||t.x-ts[ts.length-1].x>sp*2)ts.push(t);
       // 8va：“8va” 字样 + 后面一条横线（结尾带竖钩）→ 线下那个谱表的音高 +1 个八度
       // 8va（谱表上方，往上移八度）、8vb（谱表下方，往下移八度）、行首的 (8)（上一行的八度线延续过来：在谱表上方=8va，下方=8vb）
@@ -1006,7 +1006,27 @@ const VEC=(()=>{
       const tempos=[];{const eqs=v.glyphs.filter(g=>(g.ch==='='||g.ch==='»'&&isMusic(g))&&inSys(g.y)&&g.y<stvs[0].top);   // 有的音乐字体里等号被映成 »
         for(const eq of eqs){const ds=v.glyphs.filter(x=>/[0-9]/.test(x.ch)&&near(x.y,eq.y,2)&&x.x>eq.x&&x.x<eq.x+sp*10).sort((a,b)=>a.x-b.x);
           let num='',lastX=eq.x;for(const d of ds){if(d.x-lastX>sp*3)break;num+=d.ch;lastX=d.x+d.w}const bpm=+num;if(bpm>=20&&bpm<=400)tempos.push({x:eq.x,bpm})}}
-      return {tempos,reps,wedges,dyns,stvs,sp,bars,chords,rests,clefs,baseAt,key,keyCh,ts,ott,tups,beams,curves,staffOf,accs:accs.filter(a=>!a.key),strokes:strokes.filter(p=>inSys(p.bbox[1])),polys:v.paths.filter(p=>p.kind==='stroke'&&!p.curved&&p.pts.length>=3&&p.pts.length<=5&&inSys(p.bbox[1]))}})}
+      // 哈希字体里单独一个 F / P 画出来是 mf / mp（不是普通字母），f、p 就是 f、p
+      const DYNLET={F:'mf',P:'mp',f:'f',p:'p'};
+      for(const g of v.glyphs){if(g.musicKind!=='sonata'||!DYNLET[g.ch]||!inSys(g.y))continue;
+        if(S.some(h=>h.t==='head'&&Math.abs(h.x-g.x)<sp*1.2&&Math.abs(h.y-g.y)<sp*0.8))continue;
+        dyns.push({x:g.x,y:g.y,s:DYNLET[g.ch]})}
+      // 表情文字（sonore、sempre molto legato…）：普通字体，不在音乐字体里。速度记号旁边的数字不算
+      const texts=[];
+      {const raw=v.glyphs.filter(g=>!g.musicKind&&g.ch&&g.ch.trim()&&inSys(g.y)&&stvs.some(st=>Math.abs(g.y-(st.top+st.bot)/2)<sp*8));
+        const tempoNum=g=>/[0-9]/.test(g.ch)&&v.glyphs.some(o=>(o.ch==='»'||o.ch==='=')&&isMusic(o)&&Math.abs(o.y-g.y)<g.size*0.7&&g.x>o.x-g.size&&g.x<o.x+g.size*8);
+        const gs=raw.filter(g=>!tempoNum(g)).sort((a,b)=>a.y-b.y||a.x-b.x);
+        const lines=[];
+        for(const g of gs){const ln=lines.find(l=>Math.abs(l.y-g.y)<Math.max(2,g.size*0.4)&&g.x>=l.x1-g.size*0.2&&g.x-l.x1<g.size*1.6);
+          if(ln){if(g.x-ln.x1>g.size*0.15)ln.s+=' ';ln.s+=g.ch;ln.x1=g.x+(g.w||0);ln.size=Math.max(ln.size,g.size)}
+          else lines.push({x:g.x,x1:g.x+(g.w||0),y:g.y,s:g.ch,size:g.size})}
+        for(const ln of lines){let s=ln.s.replace(/\s+/g,' ').trim();if(!s||/copyright/i.test(s)||/^\d+$/.test(s)||s.length<3)continue;
+          let staff=0,place='above';
+          if(stvs.length>1&&ln.y>stvs[0].bot-sp&&ln.y<stvs[1].top+sp){staff=1;place='above'}
+          else if(ln.y>stvs[staffOf(ln.y)].bot){staff=staffOf(ln.y);place='below'}
+          else {staff=staffOf(ln.y);place='above'}
+          texts.push({x:ln.x,y:ln.y,s,staff,place})}}
+      return {tempos,reps,wedges,dyns,texts,stvs,sp,bars,chords,rests,clefs,baseAt,key,keyCh,ts,ott,tups,beams,curves,staffOf,accs:accs.filter(a=>!a.key),strokes:strokes.filter(p=>inSys(p.bbox[1])),polys:v.paths.filter(p=>p.kind==='stroke'&&!p.curved&&p.pts.length>=3&&p.pts.length<=5&&inSys(p.bbox[1]))}})}
 
   // ---------- 各页 → 小节（简写记法，交给 buildScoreXml） ----------
   const LET='CDEFGAB',SH='FCGDAEB';
@@ -1048,7 +1068,9 @@ const VEC=(()=>{
         const pa=cv.pts[xs.indexOf(xa)],pb=cv.pts[xs.indexOf(xb)];
         const pick=(px,py,side)=>{let best=null,bd=1e9;for(const c of S.chords){if(c.grace)continue;const ys=c.heads.map(h=>h.y).concat(c.stem?[c.stem.far]:[]);
             const dy=Math.min(...ys.map(y=>Math.abs(y-py)));const cx=c.x+c.heads[0].w/2;const dx=Math.abs(cx-px);if(dy>sp*3.5||dx>sp*2.5)continue;const sc=dx+dy;if(sc<bd){bd=sc;best=c}}return best};
-        const A=pick(xa,pa[1]),B=pick(xb,pb[1]);
+        let A=pick(xa,pa[1]),B=pick(xb,pb[1]);
+        // 长的乐句弧线两端常常离符头较远（拱在谱表上方），放宽再找一次
+        if((!A||!B)&&xb-xa>sp*6){const loose=(px,py)=>{let best=null,bd=1e9;for(const c of S.chords){if(c.grace)continue;const cx=c.x+c.heads[0].w/2,dx=Math.abs(cx-px);const dy=Math.min(...c.heads.map(h=>Math.abs(h.y-py)));if(dx>sp*8||dy>sp*12)continue;const sc=dx+dy*0.4;if(sc<bd){bd=sc;best=c}}return best};if(!A)A=loose(xa,pa[1]);if(!B)B=loose(xb,pb[1])}
         // 两头要在同一声部（符干方向一致），同一对音只算一条
         const dirOf=c=>c.stem?c.stem.dir:0;
         if(A&&B&&A!==B&&A.staff===B.staff&&A.x<B.x&&(!dirOf(A)||!dirOf(B)||dirOf(A)===dirOf(B))&&!(A.slurTo||[]).includes(B)){(A.slurTo=A.slurTo||[]).push(B);A.slurS=(A.slurS||0)+1;B.slurE=(B.slurE||0)+1}}
@@ -1262,7 +1284,8 @@ const VEC=(()=>{
         while(txt.length<2)txt.push('r:'+(durTok(L)||'w'));
         const time=meter[0]+'/'+meter[1],tstr=L!==meter[0]*4/meter[1]?(Number.isInteger(L)?L+'/4':Math.round(L*2)+'/8'):null;
         const dyn=S.dyns.filter(d=>d.x>a-sp&&d.x<b-sp).map(d=>{const t=tAt(d.x+sp);return [t===null?0:Math.max(0,Math.min(L-0.01,Math.round(t*4)/4)),d.s]});
-        bars.push({time:(tstr||time),_meter:time,rh:txt[0]||'',lh:txt[1]||'',chords:[],dyn,key:keyNew,tempo:(S.tempos.find(t=>t.x>=a-sp*3&&t.x<b-sp)||{}).bpm||(bars.length?null:tempo),_L:L,
+        const words=(S.texts||[]).filter(t=>t.x>=a-sp*2&&t.x<b-sp*0.3).map(t=>{const bt=tAt(t.x);return {beat:bt==null?0:Math.max(0,Math.min(L-0.01,bt)),text:t.s,staff:t.staff+1,place:t.place}});
+        bars.push({time:(tstr||time),timeSym:tsHere&&tsHere.sym||null,_meter:time,rh:txt[0]||'',lh:txt[1]||'',chords:[],dyn,words,key:keyNew,tempo:(S.tempos.find(t=>t.x>=a-sp*3&&t.x<b-sp)||{}).bpm||(bars.length?null:tempo),_L:L,
           _rs:S.reps.some(r=>r.side==='start'&&Math.abs(r.x-a)<sp*0.6),_re:S.reps.some(r=>r.side==='end'&&Math.abs(r.x-b)<sp*0.6)})}
       // 换拍号写在本行最后一条小节线后面（下一行开头还会再印一次）：提前记住，下一小节用新拍号
       {const tail=S.ts.filter(t=>t.x>=edges[edges.length-1]-sp*0.4).sort((a,b)=>a.x-b.x);if(tail.length)meter=[tail[tail.length-1].num,tail[tail.length-1].den]}
@@ -1278,7 +1301,11 @@ const VEC=(()=>{
     let prev=null,prevKey=key0,shown=null;for(const b of outBars){const t=b.time;b.time=t!==prev?t:null;prev=t;
       if(b.time){if(b._meter===shown&&b.time!==b._meter||b.time===shown)b.timeHide=true;else if(b.time===b._meter)shown=b._meter;else if(shown===null){shown=b._meter}else b.timeHide=b._meter===shown}
       if(b.key!=null){if(b.key===prevKey)b.key=null;else prevKey=b.key}delete b._L;delete b._rs;delete b._re;delete b._meter}
-    return {key:key0,tempo,bars:outBars,repeats}}
+    // 第一页最上面、字号最大的一行文字是曲名（PDF 里空格被拆开，按空隙补回去）
+    let title=null;{const pg=pagesData[0];if(pg){const gs=pg.glyphs.filter(g=>!g.musicKind&&g.ch&&g.ch.trim()&&g.y<pg.H*0.28).sort((a,b)=>a.y-b.y||a.x-b.x);const lines=[];
+      for(const g of gs){const ln=lines.find(l=>Math.abs(l.y-g.y)<Math.max(2,g.size*0.35)&&g.x-l.x1<g.size*2.2);if(ln){if(g.x-ln.x1>g.size*0.15)ln.s+=' ';ln.s+=g.ch;ln.x1=g.x+(g.w||0);ln.size=Math.max(ln.size,g.size)}else lines.push({y:g.y,x1:g.x+(g.w||0),s:g.ch,size:g.size})}
+      const cand=lines.filter(l=>l.size>=12&&l.s.replace(/\s/g,'').length>8&&!/copyright/i.test(l.s)).sort((a,b)=>b.size-a.size||a.y-b.y);if(cand[0])title=cand[0].s.replace(/\s+/g,' ').trim()}}
+    return {key:key0,tempo,bars:outBars,repeats,title}}
 
   return {extract,readPage,classify,read}})();
 
@@ -1366,11 +1393,13 @@ function xVoice(spec,staff,voice,stem,events,ties,slurs){
   return {xml:xml.join(''),dur:pos}}
 // bars: [{time:'4/4'|null, tempo, rh, lh, chords:[[拍,名]], dyn:[[拍,记号]]}]；返回 {xml, problems}
 function buildScoreXml(title,keyFifths,bars){
+  const esc=s=>String(s).replace(/[<&>]/g,c=>({'<':'&lt;','&':'&amp;','>':'&gt;'}[c]));
   let cur=[4,4];const ms=[],problems=[],ties=new Set(),slurs={1:[],2:[]};
   bars.forEach((b,n)=>{
     const tsm=/^(\d+)\/(\d+)$/.exec(b.time||'');const changed=!!tsm&&(n===0||+tsm[1]!==cur[0]||+tsm[2]!==cur[1]);if(tsm)cur=[+tsm[1],+tsm[2]];
     const need=Math.round(cur[0]*XD*4/cur[1]);
-    let attrs='';const tsx=`<time${b.timeHide?' print-object="no"':''}><beats>${cur[0]}</beats><beat-type>${cur[1]}</beat-type></time>`;
+    const symAttr=b.timeSym==='common'?' symbol="common"':b.timeSym==='cut'?' symbol="cut"':'';
+    let attrs='';const tsx=`<time${symAttr}${b.timeHide?' print-object="no"':''}><beats>${cur[0]}</beats><beat-type>${cur[1]}</beat-type></time>`;
     // 小节开头的换谱号放进本小节的属性里
     const lead={};const specs={1:b.rh,2:b.lh};
     for(const st of [1,2]){const m=/^\s*clef:([GFC])\s*/.exec(String(specs[st]||''));if(m){lead[st]=m[1];specs[st]=String(specs[st]).slice(m[0].length)}}
@@ -1379,9 +1408,11 @@ function buildScoreXml(title,keyFifths,bars){
     else if(changed||b.key!=null||lead[1]||lead[2])attrs=`<attributes>${b.key!=null?`<key><fifths>${b.key|0}</fifths></key>`:''}${changed?tsx:''}${lead[1]?clefX(1):''}${lead[2]?clefX(2):''}</attributes>`;
     let dirs='';
     if(b.tempo>0)dirs+=`<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${Math.round(b.tempo)}</per-minute></metronome></direction-type><staff>1</staff><sound tempo="${Math.round(b.tempo)}"/></direction>`;
-    const ev1=(b.chords||[]).map(([bt,c])=>[+bt||0,xHarmony(c)]).concat((b.dyn||[]).filter(([,m])=>/^(ppp|pp|p|mp|mf|f|ff|fff|sfz|sf|fp|sfp|fz|rfz)$/.test(m)).map(([bt,m])=>[+bt||0,`<direction placement="below"><direction-type><dynamics><${m}/></dynamics></direction-type><staff>1</staff></direction>`]));
+    const wordXml=w=>`<direction placement="${w.place==='below'?'below':'above'}"><direction-type><words font-style="italic">${esc(w.text)}</words></direction-type><staff>${w.staff}</staff></direction>`;
+    const ev1=(b.chords||[]).map(([bt,c])=>[+bt||0,xHarmony(c)]).concat((b.dyn||[]).filter(([,m])=>/^(ppp|pp|p|mp|mf|f|ff|fff|sfz|sf|fp|sfp|fz|rfz)$/.test(m)).map(([bt,m])=>[+bt||0,`<direction placement="below"><direction-type><dynamics><${m}/></dynamics></direction-type><staff>1</staff></direction>`])).concat((b.words||[]).filter(w=>w.staff===1).map(w=>[w.beat,wordXml(w)]));
+    const ev2=(b.words||[]).filter(w=>w.staff===2).map(w=>[w.beat,wordXml(w)]);
     const parts=[];
-    [[1,specs[1],1,ev1],[2,specs[2],5,[]]].forEach(([staff,spec,base,evs])=>{
+    [[1,specs[1],1,ev1],[2,specs[2],5,ev2]].forEach(([staff,spec,base,evs])=>{
       const vs=String(spec||'').split('||');
       vs.forEach((v,k)=>{
         const stem=vs.length===1?'':k===0?'<stem>up</stem>':'<stem>down</stem>';
@@ -1395,7 +1426,6 @@ function buildScoreXml(title,keyFifths,bars){
     const body=dirs+parts[0]+parts.slice(1).map(x=>`<backup><duration>${need}</duration></backup>${x}`).join('');
     const bar=n===bars.length-1?'<barline location="right"><bar-style>light-heavy</bar-style></barline>':'';
     ms.push(`<measure number="${n+1}">${attrs}${body}${bar}</measure>`)});
-  const esc=s=>String(s).replace(/[<&>]/g,c=>({'<':'&lt;','&':'&amp;','>':'&gt;'}[c]));
   return {problems,xml:'<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1">'+
     `<work><work-title>${esc(title)}</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${ms.join('')}</part></score-partwise>`}}
 
@@ -2553,6 +2583,21 @@ async function loadScore(src){
   // 和弦里的几个音同时亮会叠成一大团：同一时刻、同一位置的音符平分亮度
   const cnt={};for(const hd of heads){hd.key=hd.revealBeat.toFixed(3)+'|'+Math.round(hd.cx/6);cnt[hd.key]=(cnt[hd.key]||0)+1}
   for(const hd of heads)hd.w=1/Math.pow(cnt[hd.key],0.8);
+  // 8va 按整行最高处排，开口会浮在标题下面。只把「8」和它的虚线往下收到高音谱上沿上方约两个线距，速度记号不动
+  {const ys=[];for(const i of items)if(i.h<1.6&&i.w>80)ys.push(i.y);ys.sort((a,b)=>a-b);
+    const uniq=[];for(const y of ys)if(!uniq.length||y-uniq[uniq.length-1]>2)uniq.push(y);
+    let staff=null,spx=0;
+    for(let i=0;i+4<uniq.length;i++){const g=uniq.slice(i,i+5),d=(g[4]-g[0])/4;if(d<5||d>40)continue;if(g.every((y,k)=>Math.abs(y-g[0]-k*d)<d*0.28)){staff=g;spx=d;break}}
+    if(staff){const top=staff[0];
+      const labs=items.filter(i=>i.text&&/^(8|8va|8vb|15ma|15mb)$/.test(String(i.text).trim())&&i.y+i.h<top-spx*0.5&&!(i.el&&i.el.closest('.vf-timesignature,.vf-keysignature,.vf-clef')));
+      if(labs.length){const lab=labs[0];
+        const ott=it=>labs.includes(it)||(it.text&&/^(va|vb|ma|mb)$/i.test(String(it.text).trim())&&Math.abs(it.y-lab.y)<spx*2.2&&it.x>=lab.x-spx*0.4)||(it.h<spx*0.55&&it.w>spx*0.8&&it.y<top-spx*0.4&&Math.abs((it.y+it.h/2)-(lab.y+lab.h*0.5))<spx*2.6&&it.x>=lab.x-spx*0.3);
+        const parts=items.filter(ott),segs=parts.filter(it=>!it.text);
+        const lineY=segs.length?segs.reduce((s,it)=>s+it.y+it.h/2,0)/segs.length:(lab.y+lab.h*0.65);
+        const dy=(top-spx*4.3)-lineY;
+        if(Math.abs(dy)>spx*0.12){const move=it=>{it.y+=dy;it.m=new DOMMatrix([1,0,0,1,0,dy]).multiply(it.m)};for(const it of parts)move(it);
+          const newLine=lineY+dy;
+          for(const it of items)if(it.text&&/sonore/i.test(it.text)){let y=newLine+spx*0.35;if(y+it.h>top-spx*0.35)y=top-spx*0.35-it.h;const d2=y-it.y;it.y+=d2;it.m=new DOMMatrix([1,0,0,1,0,d2]).multiply(it.m)}}}}}
   scoreH=Math.max(...items.map(i=>i.y+i.h))+12;
   slurArcs=items.filter(i=>i.kind==='slur'&&i.arc&&i.arc.length>2);
   status(`乐谱已载入：${items.length} 个图元，${total} 拍`);
@@ -3731,10 +3776,12 @@ $('fPdfOmr').onchange=async e=>{
       const heads=vpages.reduce((n,v)=>n+v.glyphs.filter(g=>{const c=VEC.classify(g);return c&&c[0]==='head'}).length,0);
       const r=heads>=8?VEC.read(vpages):null;
       if(r&&r.bars.length){
-        const {xml,problems}=buildScoreXml(title,r.key,r.bars);
+        const titleName=r.title||title;
+        if(typeof setMarks==='function')setMarks({chord:false,roman:false});   // 谱上没印的和弦名、级数不画上去
+        const {xml,problems}=buildScoreXml(titleName,r.key,r.bars);
         window._omrXml=xml;
         await useScore(xml,title+'.musicxml');showIssues(problems);
-        status(`已从 PDF 精确读取《${title}》：${r.bars.length} 小节（这份 PDF 是打谱软件导出的，直接读取里面的音符，不用识别图像）。`+(r.repeats?`谱里有 ${r.repeats} 处反复记号，已按演奏顺序展开。`:'')+(problems.length?`有 ${problems.length} 处拍数对不上，请核对：${problems.slice(0,6).join('；')}${problems.length>6?'……':''}`:'每小节拍数都对得上。'));
+        status(`已从 PDF 精确读取《${titleName}》：${r.bars.length} 小节（这份 PDF 是打谱软件导出的，直接读取里面的音符，不用识别图像）。`+(r.repeats?`谱里有 ${r.repeats} 处反复记号，已按演奏顺序展开。`:'')+(problems.length?`有 ${problems.length} 处拍数对不上，请核对：${problems.slice(0,6).join('；')}${problems.length>6?'……':''}`:'每小节拍数都对得上。'));
         return}
     }
     // ② 扫描件 / 照片：没有可读的音乐符号，只能看图识别（omr.js）
