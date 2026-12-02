@@ -2129,7 +2129,7 @@ input[type=text],input[type=number]{border-radius:12px;border-color:var(--glass-
           <div class="btns"><button data-gstyle="star">星芒</button><button data-gstyle="soft">柔光</button><button data-gstyle="bloom">白光</button></div>
           <div class="btns"><button data-spark="on">碎光开</button><button data-spark="off">碎光关</button></div>
           <div class="row"><label>碎光幅度 <span id="vSpark"></span></label><input type="range" id="sSpark" min="0.5" max="2.6" step="0.05" value="1.7"></div>
-          <div class="hint">碎光跟在白光后面：细碎白点从正在弹的音和连线往外飘开，再慢慢散掉。幅度越大，点越大、喷得越开。琴键上白谱默认 170%，还能再拉大。</div>
+          <div class="hint">碎光跟在白光后面：细雪从正在弹的音往下飘，再慢慢散掉。幅度越大，雪花越大、飘得越开。琴键上白谱默认 170%，还能再拉大。</div>
           <div class="row"><label>发光亮度 <span id="vGlow"></span></label><input type="range" id="sGlow" min="0.2" max="2" step="0.05" value="1.2"></div>
           <div class="row"><label>发光大小 <span id="vGlowSize"></span></label><input type="range" id="sGlowSize" min="0.5" max="2.5" step="0.05" value="1.3"></div>
         </div>
@@ -2211,52 +2211,73 @@ const bloomSprite=(()=>{const c=document.createElement('canvas'),s=256,m=s/2;c.w
   const r=g.createRadialGradient(m,m,0,m,m,m);
   r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.16,'rgba(255,255,255,.78)');r.addColorStop(.42,'rgba(255,255,255,.22)');r.addColorStop(1,'rgba(255,255,255,0)');
   g.fillStyle=r;g.fillRect(0,0,s,s);return c})();
-// 碎光：很小的软白点。位置只由时间和种子决定，预览和导出同一时刻画出来一样
-const speckSprite=(()=>{const c=document.createElement('canvas'),s=64,m=s/2;c.width=c.height=s;const g=c.getContext('2d');
-  const r=g.createRadialGradient(m,m,0,m,m,m);
-  r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.18,'rgba(255,255,255,.95)');r.addColorStop(.42,'rgba(255,255,255,.32)');r.addColorStop(1,'rgba(255,255,255,0)');
+// 碎光：细雪。大部分是很小的软点，少数是六瓣雪花。位置只由时间和种子决定，预览和导出同一时刻一样
+const moteSprite=(()=>{const c=document.createElement('canvas'),s=64,m=s/2;c.width=c.height=s;const g=c.getContext('2d');
+  g.fillStyle='#fff';g.beginPath();g.arc(m,m,11,0,6.2832);g.fill();
+  const r=g.createRadialGradient(m,m,8,m,m,m);r.addColorStop(0,'rgba(255,255,255,.55)');r.addColorStop(1,'rgba(255,255,255,0)');
   g.fillStyle=r;g.fillRect(0,0,s,s);return c})();
+function makeFlake(skew){const c=document.createElement('canvas'),s=192,m=s/2;c.width=c.height=s;const g=c.getContext('2d');
+  g.translate(m,m);g.fillStyle='#fff';g.strokeStyle='#fff';g.lineCap='round';g.lineJoin='round';
+  const glow=g.createRadialGradient(0,0,0,0,0,34);glow.addColorStop(0,'rgba(255,255,255,.55)');glow.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=glow;g.beginPath();g.arc(0,0,34,0,6.2832);g.fill();g.fillStyle='#fff';
+  for(let i=0;i<6;i++){g.save();g.rotate(i*Math.PI/3+(skew?(i%2?0.09:-0.05):0));
+    const len=78*(skew&&i%2?0.72:1),w=skew&&i%3?5.5:7.5;
+    g.beginPath();g.moveTo(-w*0.55,6);g.lineTo(0,-len);g.lineTo(w*0.55,6);g.closePath();g.fill();
+    const branch=(by,bl)=>{g.beginPath();g.moveTo(0,-by);g.lineTo(-bl,-by-bl*0.85);g.lineTo(-bl*0.35,-by+2);g.closePath();g.fill();
+      g.beginPath();g.moveTo(0,-by);g.lineTo(bl*0.9,-by-bl*0.8);g.lineTo(bl*0.3,-by+2);g.closePath();g.fill()};
+    branch(len*0.38,len*0.28);branch(len*0.62,len*0.2);g.restore()}
+  g.beginPath();g.arc(0,0,8,0,6.2832);g.fill();return c}
+const flakeSprite=makeFlake(false),flakeAlt=makeFlake(true);
 function sparkHash(n){n=n>>>0;n=Math.imul(n^n>>>16,0x7feb352d);n=Math.imul(n^n>>>15,0x846ca68b);return (n^n>>>16)>>>0}
 function sparkUnit(n){return sparkHash(n)/4294967296}
 function sparkId(x,y){return sparkHash((Math.round(x*3)*374761393)^(Math.round(y*3)*668265263))}
-// 一次喷发：白光先亮，碎点再冲出光晕，往外、略向上飘，边飘边淡。reach 是屏幕像素
+// 一次喷发：白光先亮，细雪再散开，然后受重力往下飘、左右轻轻摆，边飘边淡。reach 是屏幕像素
 function drawSparkBurst(ctx,X,Y,age,seed,alpha,count,reach,life,amp){
-  if(!(alpha>0.02)||age<0.03||age>life+0.12)return;
-  const szK=Math.max(0.8,Math.min(2.3,amp||1));
+  if(!(alpha>0.02)||age<0.02||age>life+0.14)return;
+  const A=Math.max(0.45,amp||1),fall=reach*2.05;
   for(let i=0;i<count;i++){
-    const s=sparkHash(seed+i*97+1),birth=0.04+sparkUnit(s)*0.055,a=age-birth;
+    const s=sparkHash(seed+i*97+1),birth=0.03+sparkUnit(s)*0.07,a=age-birth;
     if(a<=0)continue;
-    const dur=life*(0.78+sparkUnit(s+3)*0.22);if(a>=dur)continue;
-    const u=a/dur,ang=sparkUnit(s+7)*6.2831853,dir=ang-0.22*(sparkUnit(s+11)-0.35);
-    const dist=reach*(0.42+sparkUnit(s+13)*0.58)*Math.min(1,Math.pow(Math.max(0,a)/0.24,0.58));
-    const px=X+Math.cos(dir)*dist,py=Y+Math.sin(dir)*dist*0.9-reach*0.06*u;
-    const fade=Math.pow(1-u,1.15),pop=Math.min(1,a/0.03),big=sparkUnit(s+17)>0.8;
-    const al=alpha*fade*pop*(big?1:0.86);if(al<0.05)continue;
-    const sz=szK*(big?2.3+sparkUnit(s+19)*1.8:1.15+sparkUnit(s+19)*1.25)*(1-0.2*u);
-    ctx.globalAlpha=Math.min(0.94,al);
-    ctx.drawImage(speckSprite,px-sz,py-sz,sz*2,sz*2)}}
-// 连线上更淡的一层：播放线经过的地方冒几点，顺着弧线外侧散开
+    const dur=life*(0.75+sparkUnit(s+3)*0.25);if(a>=dur)continue;
+    const u=a/dur,ang=sparkUnit(s+7)*6.2831853;
+    let vx=Math.cos(ang),vy=Math.sin(ang)*0.88+0.22;const vl=Math.hypot(vx,vy)||1;vx/=vl;vy/=vl;
+    const near=Math.pow(sparkUnit(s+13),1.25);
+    const burst=reach*(0.12+0.88*near)*Math.min(1,Math.pow(a/0.16,0.55));
+    const grav=fall*(a*a)/(dur*dur)*(0.45+sparkUnit(s+19)*0.7);
+    const flutter=Math.sin(a*(7+sparkUnit(s+23)*7)+sparkUnit(s+29)*6.2832)*(1.6+A*1.3)*Math.min(1,a/0.1);
+    const px=X+vx*burst+flutter,py=Y+vy*burst*0.55+grav;
+    const fade=Math.pow(1-u,0.8),pop=Math.min(1,a/0.025),roll=sparkUnit(s+31);
+    const mote=roll<0.62,big=roll>0.9;
+    const al=alpha*fade*pop*(mote?0.62:0.9);if(al<0.045)continue;
+    const sz=A*(mote?0.45+sparkUnit(s+37)*0.4:big?4.3+sparkUnit(s+37)*1.45:2.85+sparkUnit(s+37)*0.85)*(1-0.08*u);
+    ctx.globalAlpha=Math.min(0.92,al);
+    if(mote)ctx.drawImage(moteSprite,px-sz,py-sz,sz*2,sz*2);
+    else{ctx.save();ctx.translate(px,py);ctx.rotate(sparkUnit(s+41)*6.2832+a*(sparkUnit(s+43)*1.6-0.2));ctx.drawImage(big?flakeSprite:flakeAlt,-sz,-sz,sz*2,sz*2);ctx.restore()}}}
+// 连线上更淡的一层：播放线经过的地方落下几点细雪
 function drawSlurSparks(ctx,arcs,camX,k,t,glow,edgeAt,amp){
-  if(!(glow>0.01))return;const ly=Math.round(H*S.y),right=camX+W/k+24,sc=Math.max(0.85,Math.min(1.4,k/1.6))*Math.min(2.2,amp||1);
+  if(!(glow>0.01))return;const ly=Math.round(H*S.y),right=camX+W/k+24,A=Math.max(0.45,amp||1),sc=Math.max(0.85,Math.min(1.35,k/1.6));
   for(const it of arcs){
     if(it.x>right||it.x+it.w<camX-24)continue;
     const pts=it.arc;if(!pts||pts.length<3)continue;
     const mid=pts[pts.length>>1],cx=(pts[0].x+pts[pts.length-1].x)*0.5,cy=(pts[0].y+pts[pts.length-1].y)*0.5;
     let ox=mid.x-cx,oy=mid.y-cy,ol=Math.hypot(ox,oy);if(ol<0.5){ox=0;oy=-1}else{ox/=ol;oy/=ol}
-    const seed=sparkId(it.x,it.y),step=pts.length>12?2:1;
-    for(let i=1;i<pts.length-1;i+=step){
+    const seed=sparkId(it.x,it.y);
+    for(let i=1;i<pts.length-1;i++){
       const p=pts[i],age=t-beatToTime(xToBeat(p.x));
-      if(age<0.05||age>0.52)continue;
-      const X=(p.x-camX)*k,Y=ly+p.y*k;if(X<-16||X>W+16)continue;
+      if(age<0.04||age>0.62)continue;
+      const X=(p.x-camX)*k,Y=ly+p.y*k;if(X<-20||X>W+20)continue;
       const edge=edgeAt(X);if(edge<=0)continue;
-      const u=Math.min(1,(age-0.05)/0.46),ease=1-Math.pow(1-u,1.35),fade=Math.pow(1-u,1.25);
-      for(let j=0;j<1;j++){
-        const s=sparkHash(seed+i*29+j*131),along=(sparkUnit(s)-0.5)*0.7,out=0.55+sparkUnit(s+5)*0.9;
-        const dist=(14+sparkUnit(s+9)*16)*sc*ease;
-        const px=X+(-oy*along+ox*out)*dist,py=Y+(ox*along+oy*out)*dist;
-        const sz=sc*(1.15+sparkUnit(s+13)*1.35)*(1-0.18*u);
-        ctx.globalAlpha=Math.min(0.75,glow*edge*fade*0.55*Math.min(1.7,amp||1));
-        ctx.drawImage(speckSprite,px-sz,py-sz,sz*2,sz*2)}}}}
+      const u=Math.min(1,(age-0.04)/0.56),ease=1-Math.pow(1-u,1.25),fade=Math.pow(1-u,1.05);
+      for(let j=0;j<4;j++){
+        const s=sparkHash(seed+i*17+j*89),along=(sparkUnit(s)-0.5)*0.85,out=0.25+sparkUnit(s+5)*0.9;
+        const dist=(6+sparkUnit(s+9)*9)*sc*A*ease;
+        const flutter=Math.sin(u*9+sparkUnit(s+3)*6.28)*(1.4*A);
+        const px=X+(-oy*along+ox*out)*dist+flutter,py=Y+(ox*along+oy*out)*dist*0.45+(10+sparkUnit(s+11)*16)*A*u*u;
+        const sz=A*sc*(0.55+sparkUnit(s+13)*0.7)*(1-0.15*u),al=glow*edge*fade*(j?0.28:0.42);
+        if(al<0.04)continue;
+        ctx.globalAlpha=Math.min(0.55,al);
+        if(j===0&&sparkUnit(s+17)>0.72){ctx.save();ctx.translate(px,py);ctx.rotate(sparkUnit(s+19)*6.2832);ctx.drawImage(flakeAlt,-sz*1.35,-sz*1.35,sz*2.7,sz*2.7);ctx.restore()}
+        else ctx.drawImage(moteSprite,px-sz,py-sz,sz*2,sz*2)}}}}
 let bandGeom=null,bandGeomSrc=null;
 let tapMode=false,taps=[],videoFile=null;
 
@@ -2691,9 +2712,8 @@ function drawFrame(at){
         // 碎光按敲击算，短音的白光灭了之后碎点还要再飘一会儿
         if(sparkOn&&age>=0&&age<0.9&&X>-180&&X<W+180&&edge>0){
           const wgt=hd.w||1,fit=Math.max(0.85,Math.min(1.45,k/1.6)),amp=Math.max(0.4,S.spark||1);
-          const count0=wgt>=0.9?18:Math.max(6,Math.round(7*wgt+5));
-          const count=Math.max(5,Math.round(count0*(0.7+0.36*Math.min(amp,2.4))));
-          drawSparkBurst(ctx,X,Y,age,sparkId(hd.cx,hd.cy),Math.min(1.25,S.glow)*edge*(0.75+0.25*Math.min(1,wgt))*Math.min(1.25,0.82+0.22*amp),count,(46+16*Math.min(1,wgt))*fit*amp,0.6,amp)}
+          const count=wgt>=0.9?128:Math.max(44,Math.round(74*wgt+36));
+          drawSparkBurst(ctx,X,Y,age,sparkId(hd.cx,hd.cy),Math.min(1.15,S.glow)*edge*(0.7+0.3*Math.min(1,wgt)),count,(20+10*Math.min(1,wgt))*fit*amp,0.72,amp)}
         if(t<hd.rt||t>t1||X<-R*1.5||X>W+R*1.5)continue;
         const attack=Math.min(1,age/0.05),release=Math.min(1,Math.max(0,(t1-t)/0.16));
         const a=attack*release*Math.min(1,S.glow)*(0.62+0.38*(hd.w||1))*edge,sz=R*0.82;
