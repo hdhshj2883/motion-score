@@ -2128,7 +2128,8 @@ input[type=text],input[type=number]{border-radius:12px;border-color:var(--glass-
           <div class="btns"><button data-glow="on">开</button><button data-glow="off">关</button></div>
           <div class="btns"><button data-gstyle="star">星芒</button><button data-gstyle="soft">柔光</button><button data-gstyle="bloom">白光</button></div>
           <div class="btns"><button data-spark="on">碎光开</button><button data-spark="off">碎光关</button></div>
-          <div class="hint">碎光跟在白光后面：细碎白点从正在弹的音和连线往外飘开，再慢慢散掉。选「白光」或「琴键上白谱」时默认开着。</div>
+          <div class="row"><label>碎光幅度 <span id="vSpark"></span></label><input type="range" id="sSpark" min="0.5" max="2.6" step="0.05" value="1.7"></div>
+          <div class="hint">碎光跟在白光后面：细碎白点从正在弹的音和连线往外飘开，再慢慢散掉。幅度越大，点越大、喷得越开。琴键上白谱默认 170%，还能再拉大。</div>
           <div class="row"><label>发光亮度 <span id="vGlow"></span></label><input type="range" id="sGlow" min="0.2" max="2" step="0.05" value="1.2"></div>
           <div class="row"><label>发光大小 <span id="vGlowSize"></span></label><input type="range" id="sGlowSize" min="0.5" max="2.5" step="0.05" value="1.3"></div>
         </div>
@@ -2219,9 +2220,9 @@ function sparkHash(n){n=n>>>0;n=Math.imul(n^n>>>16,0x7feb352d);n=Math.imul(n^n>>
 function sparkUnit(n){return sparkHash(n)/4294967296}
 function sparkId(x,y){return sparkHash((Math.round(x*3)*374761393)^(Math.round(y*3)*668265263))}
 // 一次喷发：白光先亮，碎点再冲出光晕，往外、略向上飘，边飘边淡。reach 是屏幕像素
-function drawSparkBurst(ctx,X,Y,age,seed,alpha,count,reach,life){
+function drawSparkBurst(ctx,X,Y,age,seed,alpha,count,reach,life,amp){
   if(!(alpha>0.02)||age<0.03||age>life+0.12)return;
-  const szK=Math.max(0.9,Math.min(1.55,reach/52));
+  const szK=Math.max(0.8,Math.min(2.3,amp||1));
   for(let i=0;i<count;i++){
     const s=sparkHash(seed+i*97+1),birth=0.04+sparkUnit(s)*0.055,a=age-birth;
     if(a<=0)continue;
@@ -2235,8 +2236,8 @@ function drawSparkBurst(ctx,X,Y,age,seed,alpha,count,reach,life){
     ctx.globalAlpha=Math.min(0.94,al);
     ctx.drawImage(speckSprite,px-sz,py-sz,sz*2,sz*2)}}
 // 连线上更淡的一层：播放线经过的地方冒几点，顺着弧线外侧散开
-function drawSlurSparks(ctx,arcs,camX,k,t,glow,edgeAt){
-  if(!(glow>0.01))return;const ly=Math.round(H*S.y),right=camX+W/k+24,sc=Math.max(0.85,Math.min(1.4,k/1.6));
+function drawSlurSparks(ctx,arcs,camX,k,t,glow,edgeAt,amp){
+  if(!(glow>0.01))return;const ly=Math.round(H*S.y),right=camX+W/k+24,sc=Math.max(0.85,Math.min(1.4,k/1.6))*Math.min(2.2,amp||1);
   for(const it of arcs){
     if(it.x>right||it.x+it.w<camX-24)continue;
     const pts=it.arc;if(!pts||pts.length<3)continue;
@@ -2254,7 +2255,7 @@ function drawSlurSparks(ctx,arcs,camX,k,t,glow,edgeAt){
         const dist=(14+sparkUnit(s+9)*16)*sc*ease;
         const px=X+(-oy*along+ox*out)*dist,py=Y+(ox*along+oy*out)*dist;
         const sz=sc*(1.15+sparkUnit(s+13)*1.35)*(1-0.18*u);
-        ctx.globalAlpha=Math.min(0.58,glow*edge*fade*0.7);
+        ctx.globalAlpha=Math.min(0.75,glow*edge*fade*0.55*Math.min(1.7,amp||1));
         ctx.drawImage(speckSprite,px-sz,py-sz,sz*2,sz*2)}}}}
 let bandGeom=null,bandGeomSrc=null;
 let tapMode=false,taps=[],videoFile=null;
@@ -2511,7 +2512,7 @@ async function loadScore(src){
 }
 
 // ---------- 画面 ----------
-const S={vidH:0.45,cropL:0,cropR:0,cropT:0,cropB:0,cropZ:1,cropX:0.5,cropY:0.5,shadow:0.35,slurAhead:16,glow:1.2,glowSize:1.3,lead:0,scale:2.1,y:0.16,ph:0.5,zoom:0.05,every:4,fx:0.55,fy:0.6};
+const S={vidH:0.45,cropL:0,cropR:0,cropT:0,cropB:0,cropZ:1,cropX:0.5,cropY:0.5,shadow:0.35,slurAhead:16,glow:1.2,glowSize:1.3,spark:1.7,lead:0,scale:2.1,y:0.16,ph:0.5,zoom:0.05,every:4,fx:0.55,fy:0.6};
 let zoomMode='off',fitMode='cover',layoutMode='full',scoreBg='blur',bgImg=null,vidFill='blur';   // vidFill：视频缩小 / 完整显示时，视频区域里空出来的地方填什么   // layoutMode：全屏视频 / 上谱下视频 / 上视频下谱；scoreBg：分屏时谱子区域的背景   // fitMode：视频铺满画面（裁掉多余）/ 完整显示（留黑边）   // 默认关闭镜头推进
 // 镜头推进（谱子不受影响，焦点位置保持不动）
 // 逐步：每隔几小节，在小节开头用 1.2 秒推近一次，推完停住，放大量逐段累加
@@ -2688,10 +2689,11 @@ function drawFrame(at){
         const t1=hd.t1||hd.rt+0.45,age=t-hd.rt;
         const edge=band?Math.min(1,Math.max(0,(X-hdrScreen)/28)):Math.min(1,Math.max(0,X/Math.max(24,FW)));
         // 碎光按敲击算，短音的白光灭了之后碎点还要再飘一会儿
-        if(sparkOn&&age>=0&&age<0.9&&X>-160&&X<W+160&&edge>0){
-          const wgt=hd.w||1,fit=Math.max(0.85,Math.min(1.45,k/1.6));
-          const count=wgt>=0.9?18:Math.max(6,Math.round(7*wgt+5));
-          drawSparkBurst(ctx,X,Y,age,sparkId(hd.cx,hd.cy),Math.min(1,S.glow)*edge*(0.75+0.25*Math.min(1,wgt)),count,(46+16*Math.min(1,wgt))*fit,0.6)}
+        if(sparkOn&&age>=0&&age<0.9&&X>-180&&X<W+180&&edge>0){
+          const wgt=hd.w||1,fit=Math.max(0.85,Math.min(1.45,k/1.6)),amp=Math.max(0.4,S.spark||1);
+          const count0=wgt>=0.9?18:Math.max(6,Math.round(7*wgt+5));
+          const count=Math.max(5,Math.round(count0*(0.7+0.36*Math.min(amp,2.4))));
+          drawSparkBurst(ctx,X,Y,age,sparkId(hd.cx,hd.cy),Math.min(1.25,S.glow)*edge*(0.75+0.25*Math.min(1,wgt))*Math.min(1.25,0.82+0.22*amp),count,(46+16*Math.min(1,wgt))*fit*amp,0.6,amp)}
         if(t<hd.rt||t>t1||X<-R*1.5||X>W+R*1.5)continue;
         const attack=Math.min(1,age/0.05),release=Math.min(1,Math.max(0,(t1-t)/0.16));
         const a=attack*release*Math.min(1,S.glow)*(0.62+0.38*(hd.w||1))*edge,sz=R*0.82;
@@ -2715,7 +2717,7 @@ function drawFrame(at){
       ctx.globalAlpha=1;ctx.strokeStyle=gr;ctx.lineWidth=Math.max(2,3*k);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(X,Y0);ctx.lineTo(X,yh);ctx.stroke();
       const hs=R*0.55;ctx.globalAlpha=fade*Math.min(1,S.glow);ctx.drawImage(sprite,X-hs,yh-hs,hs*2,hs*2)}
     if(sparkOn&&bloom&&marks.slur){const edgeAt=X=>band?Math.min(1,Math.max(0,(X-hdrScreen)/28)):Math.min(1,Math.max(0,X/Math.max(24,FW)));
-      drawSlurSparks(ctx,slurArcs,camX,k,t,Math.min(1,S.glow),edgeAt)}
+      drawSlurSparks(ctx,slurArcs,camX,k,t,Math.min(1,S.glow),edgeAt,Math.max(0.4,S.spark||1))}
     ctx.restore();
   }
   drawTitle(t);
@@ -2855,7 +2857,7 @@ $('bPlay').onclick=()=>isPlaying()?pause():play();
 $('bRestart').onclick=()=>{seek(0)};
 let seeking=false;
 $('sSeek').oninput=e=>{seeking=true;seek(+e.target.value)};$('sSeek').onchange=()=>seeking=false;
-for(const [id,key,fmt] of [['sLead','lead',v=>v.toFixed(2)+'s'],['sScale','scale',v=>v.toFixed(2)+'×'],['sY','y',v=>Math.round(v*100)+'%'],['sPH','ph',v=>Math.round(v*100)+'%'],['sShadow','shadow',v=>Math.round(v*100)+'%'],['sGlow','glow',v=>Math.round(v*100)+'%'],['sGlowSize','glowSize',v=>Math.round(v*100)+'%'],['sZoom','zoom',v=>'+'+Math.round(v*100)+'%'],['sEvery','every',v=>v>=9?'全曲（一直推进）':v+' 小节'],['sFx','fx',v=>Math.round(v*100)+'%'],['sFy','fy',v=>Math.round(v*100)+'%'],['sVidH','vidH',v=>Math.round(v*100)+'%'],['sCropL','cropL',v=>Math.round(v*100)+'%'],['sCropR','cropR',v=>Math.round(v*100)+'%'],['sCropT','cropT',v=>Math.round(v*100)+'%'],['sCropB','cropB',v=>Math.round(v*100)+'%'],['sCropZ','cropZ',v=>v.toFixed(2)+'×'],['sCropX','cropX',v=>Math.round(v*100)+'%'],['sCropY','cropY',v=>Math.round(v*100)+'%']]){
+for(const [id,key,fmt] of [['sLead','lead',v=>v.toFixed(2)+'s'],['sScale','scale',v=>v.toFixed(2)+'×'],['sY','y',v=>Math.round(v*100)+'%'],['sPH','ph',v=>Math.round(v*100)+'%'],['sShadow','shadow',v=>Math.round(v*100)+'%'],['sGlow','glow',v=>Math.round(v*100)+'%'],['sGlowSize','glowSize',v=>Math.round(v*100)+'%'],['sSpark','spark',v=>Math.round(v*100)+'%'],['sZoom','zoom',v=>'+'+Math.round(v*100)+'%'],['sEvery','every',v=>v>=9?'全曲（一直推进）':v+' 小节'],['sFx','fx',v=>Math.round(v*100)+'%'],['sFy','fy',v=>Math.round(v*100)+'%'],['sVidH','vidH',v=>Math.round(v*100)+'%'],['sCropL','cropL',v=>Math.round(v*100)+'%'],['sCropR','cropR',v=>Math.round(v*100)+'%'],['sCropT','cropT',v=>Math.round(v*100)+'%'],['sCropB','cropB',v=>Math.round(v*100)+'%'],['sCropZ','cropZ',v=>v.toFixed(2)+'×'],['sCropX','cropX',v=>Math.round(v*100)+'%'],['sCropY','cropY',v=>Math.round(v*100)+'%']]){
   const el=$(id),upd=()=>{S[key]=+el.value;$('v'+id.slice(1)).textContent=fmt(S[key])};el.oninput=upd;upd();
 }
 document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>bgMode=b.dataset.bg);
@@ -3004,7 +3006,7 @@ function applyScoreStyle(style){
     fitMode='cover';markFit();bgMode='video';markBg();
     for(const id of ['sCropL','sCropR','sCropT','sCropB'])setSlider(id,0);
     setSlider('sCropZ',1);setSlider('sCropX',0.5);setSlider('sCropY',0.5);
-    setSlider('sShadow',0);setSlider('sPH',0.30);setSlider('sGlow',1.15);setSlider('sGlowSize',1.2);
+    setSlider('sShadow',0);setSlider('sPH',0.30);setSlider('sGlow',1.15);setSlider('sGlowSize',1.2);setSlider('sSpark',1.7);
     setSlider('sScale',orientNow==='portrait'?1.72:1.05);setSlider('sY',orientNow==='portrait'?0.355:0.16);
     status('已换成「琴键上白谱」。谱子在琴键上方的深色带子里，正在弹的音发白光，随后碎光散开');
   }else{
@@ -3019,7 +3021,7 @@ document.querySelectorAll('[data-sstyle]').forEach(b=>b.onclick=()=>applyScoreSt
 markScoreStyle();
 
 // ---------- 外观设置：读写（自动保存、预设共用） ----------
-const LOOK_SLIDERS={sVidH:'vidH',sCropL:'cropL',sCropR:'cropR',sCropT:'cropT',sCropB:'cropB',sCropZ:'cropZ',sCropX:'cropX',sCropY:'cropY',sScale:'scale',sY:'y',sPH:'ph',sShadow:'shadow',sGlow:'glow',sGlowSize:'glowSize',sZoom:'zoom',sEvery:'every',sFx:'fx',sFy:'fy',sLead:'lead'};
+const LOOK_SLIDERS={sVidH:'vidH',sCropL:'cropL',sCropR:'cropR',sCropT:'cropT',sCropB:'cropB',sCropZ:'cropZ',sCropX:'cropX',sCropY:'cropY',sScale:'scale',sY:'y',sPH:'ph',sShadow:'shadow',sGlow:'glow',sGlowSize:'glowSize',sSpark:'spark',sZoom:'zoom',sEvery:'every',sFx:'fx',sFy:'fy',sLead:'lead'};
 function getLook(){const o={sliders:{},staffGap,marks:{...marks},glowOn,glowStyle,sparkOn,titleMode,endHold,scoreStyle,subtitle:$('iSubtitle').value,zoomMode,bgMode,orientMode,exportRes,fitMode,layoutMode,scoreBg,vidFill,outName:$('nOutName').value,outAuto:autoOutName};for(const id in LOOK_SLIDERS)o.sliders[id]=+$(id).value;return o}
 function applyLook(o,withLead){if(!o)return;
   if(withLead&&typeof o.outName==='string'){$('nOutName').value=o.outName;autoOutName=o.outAuto||''}   // 文件名只跟项目走，不跟预设走
