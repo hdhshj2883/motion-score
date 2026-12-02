@@ -2127,6 +2127,8 @@ input[type=text],input[type=number]{border-radius:12px;border-color:var(--glass-
           <div class="gt">音符发光</div>
           <div class="btns"><button data-glow="on">开</button><button data-glow="off">关</button></div>
           <div class="btns"><button data-gstyle="star">星芒</button><button data-gstyle="soft">柔光</button><button data-gstyle="bloom">白光</button></div>
+          <div class="btns"><button data-spark="on">碎光开</button><button data-spark="off">碎光关</button></div>
+          <div class="hint">碎光跟在白光后面：细碎白点从正在弹的音和连线往外飘开，再慢慢散掉。选「白光」或「琴键上白谱」时默认开着。</div>
           <div class="row"><label>发光亮度 <span id="vGlow"></span></label><input type="range" id="sGlow" min="0.2" max="2" step="0.05" value="1.2"></div>
           <div class="row"><label>发光大小 <span id="vGlowSize"></span></label><input type="range" id="sGlowSize" min="0.5" max="2.5" step="0.05" value="1.3"></div>
         </div>
@@ -2180,7 +2182,7 @@ let drawLong=[],drawShort=[],prepItems=null,prepBeats=null,prepPos=null;const LO
 function prepDraw(){
   if(prepItems!==items){prepItems=items;drawLong=items.filter(i=>i.w>LONG_W);drawShort=items.filter(i=>i.w<=LONG_W).sort((p,q)=>p.x-q.x);prepBeats=null}
   if(prepBeats!==beats||prepPos!==beatPos){prepBeats=beats;prepPos=beatPos;for(const it of items)it.rt=it.always||it.grow?0:beatToTime(it.revealBeat);for(const hd of heads){const b=hd.revealBeat+(hd.delay||0);hd.rt=beatToTime(b);hd.t1=beatToTime(b+(hd.dur>0?hd.dur:0.5));if(!(hd.t1>hd.rt+0.2))hd.t1=hd.rt+0.2}for(const ar of arps)ar.rt=beatToTime(ar.beat)}}
-let heads=[],arps=[],glowStyle='star',titleMode='intro',endHold=true,glowOn=true,isUploadedScore=false,scoreChords=[],scoreExtraH=0,scoreStyle='classic',lookBeforeBand=null;
+let heads=[],arps=[],glowStyle='star',titleMode='intro',endHold=true,glowOn=true,isUploadedScore=false,scoreChords=[],scoreExtraH=0,scoreStyle='classic',lookBeforeBand=null,sparkOn=false,slurArcs=[];
 const marks={slur:true,pedal:true,chord:true,dyn:true,roman:true,ahead:true,slurGrow:true,gliss:true};   // slurGrow：连线跟着弹奏从左往右长出来   // ahead：后面的音符提前显示，弹到时发光（参考视频的样子）；关掉＝弹到才出现
 let HDR_X=0,GL_BEAT=0,aligning=null,alignSeq=0,bgFrame=null,hadAlign=false,alignBadge=null;   // hadAlign：这份谱子已经对齐过一次
 let exportRes=1080;   // 导出清晰度   // bgFrame：导出时当背景的解码帧 {f:VideoFrame, rot:旋转角}   // aligning：正在听音乐对齐时的进度文字（这时谱子先不显示）；alignSeq：只认最新一次对齐的结果   // GL_BEAT：当前拍位，给刮奏的生长动画用   // 谱头（谱号、调号、拍号）右边界，谱子流过去时谱头钉在左边
@@ -2208,6 +2210,52 @@ const bloomSprite=(()=>{const c=document.createElement('canvas'),s=256,m=s/2;c.w
   const r=g.createRadialGradient(m,m,0,m,m,m);
   r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.16,'rgba(255,255,255,.78)');r.addColorStop(.42,'rgba(255,255,255,.22)');r.addColorStop(1,'rgba(255,255,255,0)');
   g.fillStyle=r;g.fillRect(0,0,s,s);return c})();
+// 碎光：很小的软白点。位置只由时间和种子决定，预览和导出同一时刻画出来一样
+const speckSprite=(()=>{const c=document.createElement('canvas'),s=64,m=s/2;c.width=c.height=s;const g=c.getContext('2d');
+  const r=g.createRadialGradient(m,m,0,m,m,m);
+  r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.18,'rgba(255,255,255,.95)');r.addColorStop(.42,'rgba(255,255,255,.32)');r.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=r;g.fillRect(0,0,s,s);return c})();
+function sparkHash(n){n=n>>>0;n=Math.imul(n^n>>>16,0x7feb352d);n=Math.imul(n^n>>>15,0x846ca68b);return (n^n>>>16)>>>0}
+function sparkUnit(n){return sparkHash(n)/4294967296}
+function sparkId(x,y){return sparkHash((Math.round(x*3)*374761393)^(Math.round(y*3)*668265263))}
+// 一次喷发：白光先亮，碎点再冲出光晕，往外、略向上飘，边飘边淡。reach 是屏幕像素
+function drawSparkBurst(ctx,X,Y,age,seed,alpha,count,reach,life){
+  if(!(alpha>0.02)||age<0.03||age>life+0.12)return;
+  const szK=Math.max(0.9,Math.min(1.55,reach/52));
+  for(let i=0;i<count;i++){
+    const s=sparkHash(seed+i*97+1),birth=0.04+sparkUnit(s)*0.055,a=age-birth;
+    if(a<=0)continue;
+    const dur=life*(0.78+sparkUnit(s+3)*0.22);if(a>=dur)continue;
+    const u=a/dur,ang=sparkUnit(s+7)*6.2831853,dir=ang-0.22*(sparkUnit(s+11)-0.35);
+    const dist=reach*(0.42+sparkUnit(s+13)*0.58)*Math.min(1,Math.pow(Math.max(0,a)/0.24,0.58));
+    const px=X+Math.cos(dir)*dist,py=Y+Math.sin(dir)*dist*0.9-reach*0.06*u;
+    const fade=Math.pow(1-u,1.15),pop=Math.min(1,a/0.03),big=sparkUnit(s+17)>0.8;
+    const al=alpha*fade*pop*(big?1:0.86);if(al<0.05)continue;
+    const sz=szK*(big?2.3+sparkUnit(s+19)*1.8:1.15+sparkUnit(s+19)*1.25)*(1-0.2*u);
+    ctx.globalAlpha=Math.min(0.94,al);
+    ctx.drawImage(speckSprite,px-sz,py-sz,sz*2,sz*2)}}
+// 连线上更淡的一层：播放线经过的地方冒几点，顺着弧线外侧散开
+function drawSlurSparks(ctx,arcs,camX,k,t,glow,edgeAt){
+  if(!(glow>0.01))return;const ly=Math.round(H*S.y),right=camX+W/k+24,sc=Math.max(0.85,Math.min(1.4,k/1.6));
+  for(const it of arcs){
+    if(it.x>right||it.x+it.w<camX-24)continue;
+    const pts=it.arc;if(!pts||pts.length<3)continue;
+    const mid=pts[pts.length>>1],cx=(pts[0].x+pts[pts.length-1].x)*0.5,cy=(pts[0].y+pts[pts.length-1].y)*0.5;
+    let ox=mid.x-cx,oy=mid.y-cy,ol=Math.hypot(ox,oy);if(ol<0.5){ox=0;oy=-1}else{ox/=ol;oy/=ol}
+    const seed=sparkId(it.x,it.y),step=pts.length>12?2:1;
+    for(let i=1;i<pts.length-1;i+=step){
+      const p=pts[i],age=t-beatToTime(xToBeat(p.x));
+      if(age<0.05||age>0.52)continue;
+      const X=(p.x-camX)*k,Y=ly+p.y*k;if(X<-16||X>W+16)continue;
+      const edge=edgeAt(X);if(edge<=0)continue;
+      const u=Math.min(1,(age-0.05)/0.46),ease=1-Math.pow(1-u,1.35),fade=Math.pow(1-u,1.25);
+      for(let j=0;j<1;j++){
+        const s=sparkHash(seed+i*29+j*131),along=(sparkUnit(s)-0.5)*0.7,out=0.55+sparkUnit(s+5)*0.9;
+        const dist=(14+sparkUnit(s+9)*16)*sc*ease;
+        const px=X+(-oy*along+ox*out)*dist,py=Y+(ox*along+oy*out)*dist;
+        const sz=sc*(1.15+sparkUnit(s+13)*1.35)*(1-0.18*u);
+        ctx.globalAlpha=Math.min(0.58,glow*edge*fade*0.7);
+        ctx.drawImage(speckSprite,px-sz,py-sz,sz*2,sz*2)}}}}
 let bandGeom=null,bandGeomSrc=null;
 let tapMode=false,taps=[],videoFile=null;
 
@@ -2303,7 +2351,7 @@ async function loadScore(src){
   const lastB=cursorPts[cursorPts.length-1].b, total=Math.ceil(lastB+0.01);
   cursorPts.push({b:total+0.0001,x:scoreW-8});
   // 叶子图元
-  items=[];heads=[];
+  items=[];heads=[];slurArcs=[];
   const firstX=cursorPts[0].x-6;HDR_X=firstX;
   for(const el of svg.querySelectorAll('path,rect,text,line,ellipse,circle,polygon')){
     if(el.closest('defs'))continue;
@@ -2335,6 +2383,10 @@ async function loadScore(src){
     // 连线和渐强渐弱线：跟着弹奏从左往右画出来
     it.grow=!!el.closest('.vf-curve,.vf-line');
     it.kind=el.closest('.vf-curve')?'slur':(tag==='text'&&/^(pp|p|mp|mf|f|ff|sfz)$/.test(it.text))||el.closest('.vf-line')?'dyn':null;
+    if(it.kind==='slur'&&typeof el.getTotalLength==='function'){
+      try{const len=el.getTotalLength();if(len>2){const n=Math.max(3,Math.min(14,Math.round(len/24))),pts=[];
+        for(let i=0;i<=n;i++){const p=el.getPointAtLength(len*i/n);pts.push({x:it.m.a*p.x+it.m.c*p.y+it.m.e,y:it.m.b*p.x+it.m.d*p.y+it.m.f})}
+        it.arc=pts}}catch(e){}}
     items.push(it);
     if(el.closest('.vf-notehead'))heads.push({cx:bx+r.width/2,cy:by+r.height/2,revealBeat:it.revealBeat});
   }
@@ -2454,6 +2506,7 @@ async function loadScore(src){
   const cnt={};for(const hd of heads){hd.key=hd.revealBeat.toFixed(3)+'|'+Math.round(hd.cx/6);cnt[hd.key]=(cnt[hd.key]||0)+1}
   for(const hd of heads)hd.w=1/Math.pow(cnt[hd.key],0.8);
   scoreH=Math.max(...items.map(i=>i.y+i.h))+12;
+  slurArcs=items.filter(i=>i.kind==='slur'&&i.arc&&i.arc.length>2);
   status(`乐谱已载入：${items.length} 个图元，${total} 拍`);
 }
 
@@ -2632,9 +2685,15 @@ function drawFrame(at){
     for(const hd of heads){
       const X=(hd.cx-camX)*k,Y=Math.round(H*S.y)+hd.cy*k;
       if(bloom){
-        const t1=hd.t1||hd.rt+0.45;if(t<hd.rt||t>t1)continue;if(X<-R*1.5||X>W+R*1.5)continue;
-        const attack=Math.min(1,(t-hd.rt)/0.05),release=Math.min(1,Math.max(0,(t1-t)/0.16));
-        const edge=band?Math.min(1,Math.max(0,(X-hdrScreen)/28)):Math.min(1,Math.max(0,X/FW));
+        const t1=hd.t1||hd.rt+0.45,age=t-hd.rt;
+        const edge=band?Math.min(1,Math.max(0,(X-hdrScreen)/28)):Math.min(1,Math.max(0,X/Math.max(24,FW)));
+        // 碎光按敲击算，短音的白光灭了之后碎点还要再飘一会儿
+        if(sparkOn&&age>=0&&age<0.9&&X>-160&&X<W+160&&edge>0){
+          const wgt=hd.w||1,fit=Math.max(0.85,Math.min(1.45,k/1.6));
+          const count=wgt>=0.9?18:Math.max(6,Math.round(7*wgt+5));
+          drawSparkBurst(ctx,X,Y,age,sparkId(hd.cx,hd.cy),Math.min(1,S.glow)*edge*(0.75+0.25*Math.min(1,wgt)),count,(46+16*Math.min(1,wgt))*fit,0.6)}
+        if(t<hd.rt||t>t1||X<-R*1.5||X>W+R*1.5)continue;
+        const attack=Math.min(1,age/0.05),release=Math.min(1,Math.max(0,(t1-t)/0.16));
         const a=attack*release*Math.min(1,S.glow)*(0.62+0.38*(hd.w||1))*edge,sz=R*0.82;
         ctx.globalAlpha=Math.min(0.72,a);ctx.drawImage(sprite,X-sz,Y-sz,sz*2,sz*2);
         ctx.globalAlpha=Math.min(0.55,a*0.7);ctx.drawImage(sprite,X-sz*0.38,Y-sz*0.38,sz*0.76,sz*0.76);
@@ -2655,6 +2714,8 @@ function drawFrame(at){
       const gr=ctx.createLinearGradient(0,Y0,0,yh);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(1,`rgba(255,255,255,${0.85*fade*Math.min(1,S.glow)})`);
       ctx.globalAlpha=1;ctx.strokeStyle=gr;ctx.lineWidth=Math.max(2,3*k);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(X,Y0);ctx.lineTo(X,yh);ctx.stroke();
       const hs=R*0.55;ctx.globalAlpha=fade*Math.min(1,S.glow);ctx.drawImage(sprite,X-hs,yh-hs,hs*2,hs*2)}
+    if(sparkOn&&bloom&&marks.slur){const edgeAt=X=>band?Math.min(1,Math.max(0,(X-hdrScreen)/28)):Math.min(1,Math.max(0,X/Math.max(24,FW)));
+      drawSlurSparks(ctx,slurArcs,camX,k,t,Math.min(1,S.glow),edgeAt)}
     ctx.restore();
   }
   drawTitle(t);
@@ -2818,14 +2879,16 @@ const markMarks=()=>document.querySelectorAll('[data-mark]').forEach(b=>b.classL
 document.querySelectorAll('[data-mark]').forEach(b=>b.onclick=()=>{marks[b.dataset.mark]=!marks[b.dataset.mark];markMarks()});markMarks();
 const markGlow=()=>{document.querySelectorAll('[data-glow]').forEach(b=>b.classList.toggle('primary',(b.dataset.glow==='on')===glowOn));
   document.querySelectorAll('[data-gstyle]').forEach(b=>b.classList.toggle('primary',b.dataset.gstyle===glowStyle));
+  document.querySelectorAll('[data-spark]').forEach(b=>b.classList.toggle('primary',(b.dataset.spark==='on')===sparkOn));
   document.querySelectorAll('[data-tmode]').forEach(b=>b.classList.toggle('primary',b.dataset.tmode===titleMode))};
-document.querySelectorAll('[data-gstyle]').forEach(b=>b.onclick=()=>{glowStyle=b.dataset.gstyle;markGlow();scheduleSave()});
+document.querySelectorAll('[data-gstyle]').forEach(b=>b.onclick=()=>{const next=b.dataset.gstyle;if(next!==glowStyle){glowStyle=next;sparkOn=glowStyle==='bloom'}markGlow();scheduleSave()});
+document.querySelectorAll('[data-spark]').forEach(b=>b.onclick=()=>{sparkOn=b.dataset.spark==='on';if(sparkOn&&glowStyle!=='bloom')glowStyle='bloom';markGlow();scheduleSave()});
 const markEnd=()=>document.querySelectorAll('[data-endhold]').forEach(b=>b.classList.toggle('primary',(b.dataset.endhold==='1')===endHold));
 document.querySelectorAll('[data-endhold]').forEach(b=>b.onclick=()=>{endHold=b.dataset.endhold==='1';markEnd();scheduleSave()});markEnd();
 // 干净模式：关掉级数、踏板，星芒，标题一直显示；标准模式恢复
 const setMarks=o=>{Object.assign(marks,o);document.querySelectorAll('[data-mark]').forEach(b=>b.classList.toggle('primary',!!marks[b.dataset.mark]))};
-$('bClean').onclick=()=>{setMarks({roman:false,pedal:false});glowOn=true;glowStyle='star';titleMode='keep';markGlow();scheduleSave();status('已切到干净模式：只留音符、和弦名、力度，星芒发光，标题一直显示')};
-$('bStd').onclick=()=>{setMarks({roman:true,pedal:true});glowStyle='soft';titleMode='intro';markGlow();scheduleSave();status('已恢复标准模式')};
+$('bClean').onclick=()=>{setMarks({roman:false,pedal:false});glowOn=true;glowStyle='star';sparkOn=false;titleMode='keep';markGlow();scheduleSave();status('已切到干净模式：只留音符、和弦名、力度，星芒发光，标题一直显示')};
+$('bStd').onclick=()=>{setMarks({roman:true,pedal:true});glowStyle='soft';sparkOn=false;titleMode='intro';markGlow();scheduleSave();status('已恢复标准模式')};
 document.querySelectorAll('[data-tmode]').forEach(b=>b.onclick=()=>{titleMode=b.dataset.tmode;markGlow();scheduleSave()});
 document.querySelectorAll('[data-glow]').forEach(b=>b.onclick=()=>{glowOn=b.dataset.glow==='on';markGlow()});markGlow();
 const markZoom=()=>document.querySelectorAll('[data-zoom]').forEach(b=>b.classList.toggle('primary',b.dataset.zoom===zoomMode));
@@ -2927,14 +2990,14 @@ document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{bgMode=b.datase
 function markScoreStyle(){document.querySelectorAll('[data-sstyle]').forEach(b=>b.classList.toggle('primary',b.dataset.sstyle===scoreStyle));
   const h=$('sstyleHint');if(!h)return;
   h.textContent=scoreStyle==='band'
-    ?'正在用「琴键上白谱」：深色带子贴在琴键上方，白音符叠在视频上。谱号和拍号钉在左边，音符往左流，正在弹的音发白光。开头从黑淡入，结尾淡出。高度和大小还能在左边画面上拖，或到「02 画面」里调。副标题在「01 素材」里改。'
+    ?'正在用「琴键上白谱」：深色带子贴在琴键上方，白音符叠在视频上。谱号和拍号钉在左边，音符往左流，正在弹的音发白光，白光过后碎光散开。开头从黑淡入，结尾淡出。高度和大小还能在左边画面上拖，或到「02 画面」里调。副标题在「01 素材」里改。'
     :'标准白谱：白音符直接叠在画面上，谱号跟着谱子一起流走。要做成参考视频那样，点「琴键上白谱」。'}
 function applyScoreStyle(style){
   if(style!=='band'&&style!=='classic'||style===scoreStyle)return;
   if(style==='band'){
     lookBeforeBand=getLook();scoreStyle='band';
     setMarks({roman:false,pedal:false,chord:true,ahead:true,slur:true,slurGrow:false,dyn:true,gliss:true});
-    glowOn=true;glowStyle='bloom';titleMode='keep';endHold=true;zoomMode='off';
+    glowOn=true;glowStyle='bloom';sparkOn=true;titleMode='keep';endHold=true;zoomMode='off';
     markGlow();markEnd();markMarks();markZoomAll();
     if(orientNow!=='portrait'){const b=document.querySelector('[data-orient="portrait"]');if(b)b.click()}
     if(layoutMode!=='full'){const b=document.querySelector('[data-layout="full"]');if(b)b.click()}
@@ -2943,11 +3006,11 @@ function applyScoreStyle(style){
     setSlider('sCropZ',1);setSlider('sCropX',0.5);setSlider('sCropY',0.5);
     setSlider('sShadow',0);setSlider('sPH',0.30);setSlider('sGlow',1.15);setSlider('sGlowSize',1.2);
     setSlider('sScale',orientNow==='portrait'?1.72:1.05);setSlider('sY',orientNow==='portrait'?0.355:0.16);
-    status('已换成「琴键上白谱」。谱子在琴键上方的深色带子里，可以拖动微调高度');
+    status('已换成「琴键上白谱」。谱子在琴键上方的深色带子里，正在弹的音发白光，随后碎光散开');
   }else{
     const prev=lookBeforeBand;lookBeforeBand=null;
     if(prev){prev.scoreStyle='classic';applyLook(prev,true)}
-    else{scoreStyle='classic';if(glowStyle==='bloom'){glowStyle='soft';markGlow()}}
+    else{scoreStyle='classic';sparkOn=false;if(glowStyle==='bloom'){glowStyle='soft';markGlow()}}
     scoreStyle='classic';
     status('已换回标准白谱');
   }
@@ -2957,14 +3020,14 @@ markScoreStyle();
 
 // ---------- 外观设置：读写（自动保存、预设共用） ----------
 const LOOK_SLIDERS={sVidH:'vidH',sCropL:'cropL',sCropR:'cropR',sCropT:'cropT',sCropB:'cropB',sCropZ:'cropZ',sCropX:'cropX',sCropY:'cropY',sScale:'scale',sY:'y',sPH:'ph',sShadow:'shadow',sGlow:'glow',sGlowSize:'glowSize',sZoom:'zoom',sEvery:'every',sFx:'fx',sFy:'fy',sLead:'lead'};
-function getLook(){const o={sliders:{},staffGap,marks:{...marks},glowOn,glowStyle,titleMode,endHold,scoreStyle,subtitle:$('iSubtitle').value,zoomMode,bgMode,orientMode,exportRes,fitMode,layoutMode,scoreBg,vidFill,outName:$('nOutName').value,outAuto:autoOutName};for(const id in LOOK_SLIDERS)o.sliders[id]=+$(id).value;return o}
+function getLook(){const o={sliders:{},staffGap,marks:{...marks},glowOn,glowStyle,sparkOn,titleMode,endHold,scoreStyle,subtitle:$('iSubtitle').value,zoomMode,bgMode,orientMode,exportRes,fitMode,layoutMode,scoreBg,vidFill,outName:$('nOutName').value,outAuto:autoOutName};for(const id in LOOK_SLIDERS)o.sliders[id]=+$(id).value;return o}
 function applyLook(o,withLead){if(!o)return;
   if(withLead&&typeof o.outName==='string'){$('nOutName').value=o.outName;autoOutName=o.outAuto||''}   // 文件名只跟项目走，不跟预设走
   for(const id in o.sliders||{}){if(id==='sLead'&&!withLead)continue;if($(id))setSlider(id,o.sliders[id])}
   if(o.marks)Object.assign(marks,o.marks);markMarks();
   if(typeof o.glowOn==='boolean'){glowOn=o.glowOn;markGlow()}
   if(typeof o.endHold==='boolean'){endHold=o.endHold;markEnd()}
-  if(o.glowStyle)glowStyle=o.glowStyle;if(o.titleMode)titleMode=o.titleMode;if(o.scoreStyle==='band'||o.scoreStyle==='classic')scoreStyle=o.scoreStyle;if(typeof o.subtitle==='string')$('iSubtitle').value=o.subtitle;markGlow();markScoreStyle();
+  if(o.glowStyle)glowStyle=o.glowStyle;if(typeof o.sparkOn==='boolean')sparkOn=o.sparkOn;else if(o.glowStyle)sparkOn=o.glowStyle==='bloom';if(o.titleMode)titleMode=o.titleMode;if(o.scoreStyle==='band'||o.scoreStyle==='classic')scoreStyle=o.scoreStyle;if(typeof o.subtitle==='string')$('iSubtitle').value=o.subtitle;markGlow();markScoreStyle();
   if(o.zoomMode){zoomMode=o.zoomMode;markZoomAll()}
   if(o.bgMode){bgMode=o.bgMode;markBg()}
   if(o.fitMode){fitMode=o.fitMode;markFit()}
