@@ -1900,7 +1900,7 @@ details.more>summary:focus-visible{outline:1px solid #fff;outline-offset:2px;bor
 .sch .v{position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.28),rgba(255,255,255,.08))}
 .sch .sc{position:absolute;left:3px;right:3px;top:30%;height:6px;border-top:1px solid #fff;border-bottom:1px solid #fff}
 .sch.split .sc{top:20%}.sch.split .v{top:52%}
-.sch.golden .sc{top:22%}.sch.golden .v{top:50%;bottom:26%}   /* 视频中心在 61.8% */
+.sch.golden .v{top:34%;bottom:34%}.sch.golden .sc{top:40%}   /* 横视频上下居中，谱子在视频偏上 */
 .qcard.primary .sch{border-color:#000}.qcard.primary .sch .sc{border-color:#000}.qcard.primary .sch .v{background:linear-gradient(160deg,rgba(0,0,0,.35),rgba(0,0,0,.1))}
 /* 导出时：关掉玻璃模糊、环境光、星尘，隐藏预览画面（每帧都重算玻璃模糊会让导出慢 6 倍） */
 body.exporting #amb,body.exporting #dust{display:none!important}
@@ -2085,13 +2085,14 @@ input[type=text],input[type=number]{border-radius:12px;border-color:var(--glass-
             <button class="qcard" data-quick="pFull"><i class="sch p"><b class="v"></b><b class="sc"></b></i><span>竖屏 · 视频铺满</span></button>
             <button class="qcard" data-quick="pSplit"><i class="sch p split"><b class="sc"></b><b class="v"></b></i><span>竖屏 · 上谱下视频</span></button>
             <button class="qcard" data-quick="lFull"><i class="sch l"><b class="v"></b><b class="sc"></b></i><span>横屏 · 视频铺满</span></button>
+            <button class="qcard" data-quick="golden"><i class="sch p golden"><b class="v"></b><b class="sc"></b></i><span>竖屏 · 黄金比例</span></button>
           </div>
           <div class="hint">选好后可以直接在左边画面上微调：拖谱子上下挪，滚轮在谱子上 = 调谱子大小，在视频上 = 缩放视频，拖视频 = 移动画面。</div>
         </div>
         <div class="group">
           <div class="gt">细调</div>
           <button id="bGolden">横屏视频转竖屏 · 黄金比例</button>
-          <div class="hint">横屏视频放进竖屏：视频完整显示、整体居中；谱子按黄金比例叠在视频里（中心在视频 38.2% 处，偏上，不挡手）；上下空白用模糊视频填满。</div>
+          <div class="hint">横屏视频放进竖屏：视频完整显示、整体居中；谱子叠在视频偏上（中心在 38.2% 处，不挡手），高度对准视频的六成，太大缩小、太小放大；上下空白用模糊视频填满。</div>
           <div class="row"><label>谱子大小 <span id="vScale"></span></label><input type="range" id="sScale" min="0.6" max="3.2" step="0.05" value="2.1"></div>
           <div class="row"><label>谱子高度位置 <span id="vY"></span></label><input type="range" id="sY" min="-0.25" max="0.8" step="0.005" data-nudge="0.01" value="0.16"></div>
           <div class="row"><label>画面方向 <span id="vOrient"></span></label>
@@ -3006,18 +3007,27 @@ const markVfill=()=>document.querySelectorAll('[data-vfill]').forEach(b=>b.class
 document.querySelectorAll('[data-vfill]').forEach(b=>b.onclick=()=>{vidFill=b.dataset.vfill;markVfill();scheduleSave()});markVfill();
 // 一键选画面
 const QUICK={pFull:{orient:'portrait',layout:'full'},pSplit:{orient:'portrait',layout:'scoreTop'},lFull:{orient:'landscape',layout:'full'}};
-const GOLD=0.618;   // 黄金分割：横屏视频转竖屏时，谱子中心放在视频从上往下 38.2% 处（1−GOLD），谱子最多占视频高度的 61.8%
-// 横屏视频放进竖屏：视频完整显示（宽度占满），中心放在黄金分割点；空白用模糊视频填；谱子放在视频上面那块空间的中间
+const GOLD=0.618;   // 黄金分割：谱子中心在视频从上往下 38.2% 处（1−GOLD），谱子高度对准视频的 61.8%
+// 横屏视频放进竖屏：视频完整显示、上下居中，空白用模糊视频填。谱子叠在视频上，中心在 38.2% 处；高度对准视频的 61.8%，太大就缩小，太小也放大（不超过谱子大小滑条）
 function applyGolden(){fitMode='contain';markFit();vidFill='blur';markVfill();
   for(const id of ['sCropL','sCropR','sCropT','sCropB'])setSlider(id,0);setSlider('sCropZ',1);setSlider('sCropX',0.5);
   const fw=video.videoWidth||16,fh=video.videoHeight||9,g=bgGeom(fw,fh,0),vh=g.ch*g.k;
   setSlider('sCropY',0.5);const top=Math.max(0,(H-vh)/2);   // 视频整体上下居中
-  // 谱子也按黄金比例放在视频里：谱子中心在视频从上往下 38.2% 处（偏上，下面的手和琴键露出来），谱子高度最多占视频的 61.8%，太大就缩小
-  if(items.length){let lh=(scoreH+scoreExtraH)*S.scale+40;const maxH=vh*GOLD;
-    if(lh>maxH){setSlider('sScale',Math.max(0.6,+(S.scale*(maxH-40)/(lh-40)).toFixed(2)));lh=(scoreH+scoreExtraH)*S.scale+40}
+  if(items.length){const body=scoreH+scoreExtraH;let lh=body*S.scale+40;const maxH=vh*GOLD;
+    if(body>1&&Math.abs(lh-maxH)>0.5){const el=$('sScale'),lo=+el.min||0.6,hi=+el.max||3.2;
+      const fit=maxH>40?S.scale*(maxH-40)/Math.max(1,lh-40):lo;
+      setSlider('sScale',Math.min(hi,Math.max(lo,+fit.toFixed(2))));lh=body*S.scale+40}
     setSlider('sY',+Math.min(0.8,Math.max(-0.25,(top+vh*(1-GOLD)-lh/2+20)/H)).toFixed(3))}}
-function markQuick(){const k=bgMode!=='video'?null:Object.keys(QUICK).find(k=>QUICK[k].layout===layoutMode&&QUICK[k].orient===orientNow&&(layoutMode!=='full'||fitMode==='cover'));document.querySelectorAll('[data-quick]').forEach(b=>b.classList.toggle('primary',b.dataset.quick===k))}
-document.querySelectorAll('[data-quick]').forEach(b=>b.onclick=()=>{const q=QUICK[b.dataset.quick];
+function markQuick(){let k=null;if(bgMode==='video'){
+  if(layoutMode==='full'&&orientNow==='portrait'&&fitMode==='contain'&&vidFill==='blur')k='golden';
+  else k=Object.keys(QUICK).find(key=>QUICK[key].layout===layoutMode&&QUICK[key].orient===orientNow&&(layoutMode!=='full'||fitMode==='cover'))||null}
+  document.querySelectorAll('[data-quick]').forEach(b=>b.classList.toggle('primary',b.dataset.quick===k))}
+function applyGoldenPreset(){if(bgMode!=='video')document.querySelector('[data-bg="video"]').click();
+  if(orientNow!=='portrait')document.querySelector('[data-orient="portrait"]').click();
+  if(layoutMode!=='full')document.querySelector('[data-layout="full"]').click();
+  applyGolden();status('已换成横屏转竖屏 · 黄金比例：谱子在视频里，可以在“谱子大小”“谱子高度位置”里再调');markQuick();scheduleSave()}
+document.querySelectorAll('[data-quick]').forEach(b=>b.onclick=()=>{if(b.dataset.quick==='golden'){applyGoldenPreset();return}
+  const q=QUICK[b.dataset.quick];
   if(bgMode!=='video')document.querySelector('[data-bg="video"]').click();
   document.querySelector(`[data-orient="${q.orient}"]`).click();
   if(q.layout==='full'){if(layoutMode!=='full')document.querySelector('[data-layout="full"]').click();fitMode='cover';markFit();
@@ -3025,10 +3035,7 @@ document.querySelectorAll('[data-quick]').forEach(b=>b.onclick=()=>{const q=QUIC
   else if(layoutMode!==q.layout)document.querySelector(`[data-layout="${q.layout}"]`).click();else placeScoreForLayout();
   status('画面已换成：'+b.querySelector('span').textContent+'。可以直接在左边画面上拖动微调');markQuick();scheduleSave()});
 setInterval(markQuick,600);
-$('bGolden').onclick=()=>{if(bgMode!=='video')document.querySelector('[data-bg="video"]').click();
-  if(orientNow!=='portrait')document.querySelector('[data-orient="portrait"]').click();
-  if(layoutMode!=='full')document.querySelector('[data-layout="full"]').click();
-  applyGolden();status('已换成横屏转竖屏 · 黄金比例：谱子在视频里，可以在“谱子大小”“谱子高度位置”里再调');scheduleSave()};
+$('bGolden').onclick=applyGoldenPreset;
 // 画面回到全屏视频：布局全屏、铺满、不裁剪、不缩放、居中；谱子回到这个方向的默认高度
 function resetFraming(){layoutMode='full';fitMode='cover';markLayout();markFit();
   for(const id of ['sCropL','sCropR','sCropT','sCropB'])setSlider(id,0);setSlider('sCropZ',1);setSlider('sCropX',0.5);setSlider('sCropY',0.5);
