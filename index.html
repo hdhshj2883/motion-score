@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>X Motion Score 动态五线谱</title>
 <script>window.XMS_PUBLIC=1</script>
-<meta name="description" content="给钢琴演奏视频配上跟着音乐滚动的五线谱：选视频和谱子，自动对齐，导出视频。电脑用 Chrome 或 Edge；手机用 Safari 或 Chrome。微信里请改用系统浏览器打开。">
+<meta name="description" content="给钢琴演奏视频配上跟着音乐滚动的五线谱：选视频和谱子 PDF，自动对齐，导出 MP4。免费在线使用，电脑上用 Chrome 打开。">
 <meta property="og:title" content="X Motion Score 动态五线谱">
-<meta property="og:description" content="给钢琴演奏视频配上跟着音乐滚动的五线谱：选视频和谱子，自动对齐，导出视频。电脑用 Chrome 或 Edge；手机用 Safari 或 Chrome。微信里请改用系统浏览器打开。">
+<meta property="og:description" content="给钢琴演奏视频配上跟着音乐滚动的五线谱：选视频和谱子 PDF，自动对齐，导出 MP4。免费在线使用，电脑上用 Chrome 打开。">
 <meta property="og:image" content="https://hdhshj2883.github.io/motion-score/og.png">
 <meta property="og:url" content="https://hdhshj2883.github.io/motion-score/">
 <meta property="og:type" content="website">
@@ -1906,8 +1906,6 @@ details.more>summary:focus-visible{outline:1px solid #fff;outline-offset:2px;bor
 body.exporting #amb,body.exporting #dust{display:none!important}
 body.exporting *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 body.exporting .stage canvas{visibility:hidden}
-body.exporting.liveRec .stage canvas{visibility:visible}   /* 边播边录要读画布像素，不能把画布藏起来 */
-#recCv{position:absolute;left:0;top:0;width:100%;height:100%;opacity:.02;pointer-events:none;z-index:3}
 .expMask{position:absolute;inset:0;display:grid;place-content:center;gap:10px;text-align:center;padding:24px;background:#000;z-index:4}
 .expMask b{font:600 18px/1.3 var(--f-brand);letter-spacing:.12em}
 .expMask span{font-size:12.5px;color:var(--mute);line-height:1.6}
@@ -1987,12 +1985,7 @@ input[type=text],input[type=number]{border-radius:12px;border-color:var(--glass-
   .wrap{flex-direction:column;align-items:stretch}
   .stage,.stage.land{height:auto;width:100%;min-width:0}
   .panel{width:100%;min-width:0;max-height:none}
-  .panes{overflow:visible}
-  .deck .btns{flex-wrap:wrap}
-  .deck .btns>*{min-height:44px}
-  #bExport{flex:1 1 100%}
-  #bExport2,#bResave,#bCancelExp{width:100%;min-height:48px}
-  #browserWarn button{min-height:44px;padding:8px 16px}}
+  .panes{overflow:visible}}
 </style>
 </head>
 <body>
@@ -2211,10 +2204,9 @@ input[type=text],input[type=number]{border-radius:12px;border-color:var(--glass-
         <div class="group">
           <div class="gt">导出清晰度</div>
           <div class="btns"><button data-res="1080">1080p 高清</button><button data-res="720">720p（更快、更小）</button></div>
-          <div class="hint" id="expSizeHint">1080p 每分钟约 26MB；720p 每分钟约 15MB，导出快三倍左右。声音直接用原视频的，不会错位。</div>
-          <div class="hint" id="expPathHint"></div>
+          <div class="hint">1080p 每分钟约 26MB；720p 每分钟约 15MB，导出快三倍左右。声音直接用原视频的，不会错位。</div>
           <div class="gt" style="margin-top:14px">文件名</div>
-          <div style="display:flex;align-items:center;gap:8px"><input type="text" id="nOutName" maxlength="80" placeholder="和视频同名" autocomplete="off" spellcheck="false"><span id="outExt" style="opacity:.7">.mp4</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><input type="text" id="nOutName" maxlength="80" placeholder="和视频同名" autocomplete="off" spellcheck="false"><span style="opacity:.7">.mp4</span></div>
           <div class="hint">默认和视频同名，可以改成你想要的名字。</div>
           <button id="bExport2" class="primary">⬇ 导出视频</button>
         </div>
@@ -2949,7 +2941,7 @@ function loop(){
 // ---------- 交互 ----------
 function status(s){$('status').textContent=s}
 function isPlaying(){return videoReady()?!video.paused:clock.playing}
-function play(){if(window._recAudio)window._recAudio.ac.resume().catch(()=>{});if(videoReady())video.play();else{if(clockEnd()>0&&clock.base>=clockEnd()-0.05)clock.base=0;clock.t0=performance.now();clock.playing=true}$('bPlay').textContent='❚❚ 暂停'}
+function play(){if(videoReady())video.play();else{if(clockEnd()>0&&clock.base>=clockEnd()-0.05)clock.base=0;clock.t0=performance.now();clock.playing=true}$('bPlay').textContent='❚❚ 暂停'}
 function pause(){if(videoReady())video.pause();else{clock.base=now();clock.playing=false}$('bPlay').textContent='▶ 播放'}
 function seek(t){if(videoReady())video.currentTime=t;else{clock.base=t;clock.t0=performance.now()}}
 $('bPlay').onclick=()=>isPlaying()?pause():play();
@@ -3271,66 +3263,11 @@ async function loadCloudList(){const box=$('cloudList');try{const j=await apiCal
     row.append(n,o,d);box.append(row)}}catch(e){box.textContent='';const h=document.createElement('div');h.className='hint';h.textContent='读取云端项目失败：'+e.message;box.append(h)}}
 // 公开网站（GitHub Pages，build.py 在页面开头写 window.XMS_PUBLIC=1）：没有 AI 识谱、没有账号服务器 → 藏起 AI 按钮，不去查账号
 if(window.XMS_PUBLIC){$('lPdf').hidden=true;$('aiHint').hidden=true}
-// 导出能力：电脑 Chrome / Edge 走原来的逐帧编码。手机不再因为是手机就禁止导出。
-// 微信内置浏览器下载和编码都不可靠，仍然请用户改用系统浏览器。
-let forceLiveRec=false, exportExt='mp4', exportAudio='aac';
-function inWeChat(){return /MicroMessenger/i.test(navigator.userAgent)}
-function appleEncoder(){   // iPhone、iPad、桌面 Safari。它们的 H.264 High/Main 会卡住，只能用基线档
-  const ua=navigator.userAgent;
-  if(/iPhone|iPad|iPod/i.test(ua))return true;
-  if(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)return true;
-  return /Safari/i.test(ua)&&!/Chrome|Chromium|Edg|OPR|Android|CriOS|FxiOS/i.test(ua)}
-function chromiumDesktop(){
-  const ua=navigator.userAgent;
-  if(/Android|iPhone|iPad|iPod|Mobile|CriOS|FxiOS/i.test(ua))return false;
-  if(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)return false;
-  return /Chrome|Chromium|Edg/i.test(ua)}
-function phoneLike(){return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
-function canWebCodecs(){return !!(window.VideoEncoder&&window.VideoFrame&&window.Mp4Muxer)}
-function canLiveRec(){return !!(window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream)}
-function mimeOK(m){try{return !!(window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))}catch(e){return false}}
-function pickRecorderMime(){
-  if(!window.MediaRecorder)return '';
-  // 先要带 AAC 的 MP4（Safari / iPhone 能直接放进相册）。Chrome 的 MP4 往往是 H.264 + Opus，不支持 AAC。
-  const aac=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1.4D001E,mp4a.40.2','video/mp4;codecs=avc1.64001F,mp4a.40.2'].find(mimeOK);
-  if(aac)return aac;
-  const opusMime='video/mp4;codecs=avc1.42E01E,opus',opus=mimeOK(opusMime);
-  if(opus&&!appleEncoder())return opusMime;
-  if(mimeOK('video/mp4'))return 'video/mp4';
-  if(opus)return opusMime;
-  return ['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm;codecs=vp8','video/webm'].find(mimeOK)||''}
-function videoEncodeConfig(w,h,br){
-  // 苹果上 avc1.640028 / avc1.4d0028（High / Main）isConfigSupported 会说支持，但编码队列一深就永不输出。基线档可以。
-  const codecs=appleEncoder()?['avc1.42c028','avc1.42e028','avc1.42c01f','avc1.42e01f','avc1.42c01e','avc1.42e01e']:['avc1.640028','avc1.4d0028','avc1.42e028'];
-  return codecs.map(codec=>({codec,width:w,height:h,bitrate:br,bitrateMode:'variable',framerate:FPS,avc:{format:'avc'}}))}
-function encoderWatch(){let n=0,t0=performance.now();return {note(){n++},stuck(){return n===0&&performance.now()-t0>15000}}}
-function exportBlockReason(){
-  if(inWeChat())return '微信里导不出视频。请点右上角的「···」，选「在浏览器打开」，用手机自己的 Safari 或 Chrome。不要在微信里面导出。';
-  if(!canWebCodecs()&&!canLiveRec())return '这个浏览器导出不了视频。请用电脑上最新的 Chrome 或 Edge，或者手机自己的 Safari、Chrome 打开。';
-  return ''}
-function explainExport(){
-  const path=$('expPathHint'),size=$('expSizeHint');if(!path)return;
-  const blocked=exportBlockReason();
-  if(blocked){path.textContent=blocked;return}
-  const live=forceLiveRec||!canWebCodecs();
-  if(!live){
-    if(size)size.textContent='1080p 每分钟约 26MB；720p 每分钟约 15MB，导出快三倍左右。声音直接用原视频的，不会错位。';
-    path.textContent=chromiumDesktop()
-      ?'这部浏览器用逐帧编码，导出的是 MP4。'
-      :appleEncoder()
-        ?'这部手机可以导出 MP4。先逐帧编码；如果没成功，再点一次，会改成边播边录，时间跟曲子一样长。视频很长、文件很大时会更慢，也可能内存不够。请不要锁屏。'
-        :'这部手机可以导出 MP4，和电脑一样逐帧编码。视频很长或文件很大时会更慢，也可能内存不够。不要锁屏。想更稳就用电脑上的 Chrome 或 Edge。';
-    return}
-  const mime=pickRecorderMime(),webm=!!(mime&&/webm/i.test(mime)&&!/mp4/i.test(mime)),opus=!!(mime&&/opus/i.test(mime));
-  if(size)size.textContent=webm?'这部浏览器存成 WebM，不是 MP4。相册多半放不进去，请点「保存视频」后选「存储到文件」。'
-    :opus?'边播边录导出的是 MP4，画面能放。声音是 Opus，不是常见的 AAC。用 Chrome 打开没问题；相册如果没有声音，用 Chrome 打开文件，或到电脑上再导一次。'
-    :'边播边录导出的是 MP4，手机可以直接存、可以直接放。';
-  path.textContent='这部设备是边播边录：导出要花的时间和曲子一样长。请留在这个页面，不要锁屏，也不要切走。曲子很长时可能内存不够。'+(webm?' 文件是 WebM，不是 MP4。':'')+(appleEncoder()?' 如果导出的视频没有声音，把手机侧面的静音关掉再试一次。':'')}
-{
-  const msg=exportBlockReason();
-  if(msg){const b=document.createElement('div');b.id='browserWarn';b.textContent=msg;
-    const x=document.createElement('button');x.type='button';x.textContent='知道了';x.onclick=()=>b.remove();b.append(x);document.body.prepend(b)}
-  explainExport()}
+// 打开就检查浏览器：手机、微信里、旧浏览器导出不了视频，先在顶上说清楚（以前要等点了导出才提示）
+{const mobile=/Android|iPhone|iPad|iPod|MicroMessenger|Mobile/i.test(navigator.userAgent),noEnc=!window.VideoEncoder||!window.VideoFrame;
+  if(mobile||noEnc){const b=document.createElement('div');b.id='browserWarn';
+    b.textContent=(/MicroMessenger/i.test(navigator.userAgent)?'微信里打开的网页导出不了视频。':mobile?'手机上导出不了视频。':'这个浏览器导出不了视频。')+'请用电脑上最新版的 Chrome 或 Edge 打开这个网址。';
+    const x=document.createElement('button');x.textContent='知道了';x.onclick=()=>b.remove();b.append(x);document.body.prepend(b)}}
 if(!window.XMS_PUBLIC)(async()=>{try{const r=await fetch('/api/me',{credentials:'same-origin'});if(!r.ok)return;const j=await r.json();if(!j||!('user' in j))return;
   account.enabled=true;account.user=j.user;setAuthMode('login');renderAccount()}catch(e){}})();
 // 启动：外观设置自动恢复；有上次的项目就问要不要继续
@@ -3540,7 +3477,7 @@ async function exportFast(){
   const seen={};mp4.onSamples=(id,u,ss)=>{const sn=seen[id]||(seen[id]=new Set());for(const x of ss){if(sn.has(x.number))continue;sn.add(x.number);samples[id].push(x)}};mp4.start();mp4.flush();   // 同一个样本只要一次
   const vs=samples[vt.id];if(!vs||!vs.length)return false;
   const OUT=exportOut();
-  const vcfg=await pickConfig(videoEncodeConfig(OUT.w,OUT.h,OUT.br));
+  const vcfg=await pickConfig(['avc1.640028','avc1.4d0028','avc1.42e028'].map(codec=>({codec,width:OUT.w,height:OUT.h,bitrate:OUT.br,bitrateMode:'variable',framerate:FPS,avc:{format:'avc'}})));
   if(!vcfg)throw new Error('浏览器不支持 H.264 编码');
   const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',firstTimestampBehavior:'cross-track-offset',
     video:{codec:'avc',width:OUT.w,height:OUT.h},   // 不写 frameRate：写了时间会被取整到 1/30 秒
@@ -3553,8 +3490,7 @@ async function exportFast(){
   let c0=Infinity,c1=-Infinity;for(const x of vs){if(x.cts<c0)c0=x.cts;if(x.cts>c1)c1=x.cts}
   const srcFps=Math.max(1,Math.min(120,(vs.length-1)/Math.max(0.1,(c1-c0)/vt.timescale))),minGap=0.75/srcFps;   // 原视频每秒几帧；导出不超过这个帧率
   const t0=performance.now(),dur=video.duration||vs[vs.length-1].cts/vt.timescale;
-  const watch=encoderWatch();
-  const venc=new VideoEncoder({output:(c,mm)=>{watch.note();muxer.addVideoChunk(c,mm)},error:e=>err=e});venc.configure(vcfg);
+  const venc=new VideoEncoder({output:(c,mm)=>muxer.addVideoChunk(c,mm),error:e=>err=e});venc.configure(vcfg);
   const dec=new VideoDecoder({output:f=>{try{
       const t=f.timestamp/1e6;if(t<-1e-6||err||t<lastOut+minGap){f.close();return}lastOut=t;   // 时间相同或倒退的帧不要（不然导出的视频里会有重复帧，画面来回跳、谱子晃）
       bgFrame={f,rot};drawFrame(t);bgFrame=null;
@@ -3567,8 +3503,7 @@ async function exportFast(){
     dec.decode(new EncodedVideoChunk({type:x.is_sync?'key':'delta',timestamp:Math.round((x.cts/vts-vOff)*1e6),duration:Math.round(x.duration/vts*1e6),data:x.data}));
     // 等解码器 / 编码器腾出位置：用它们自己的 dequeue 通知，不用定时器（浏览器会给定时器限速，标签页不在前台时一秒才跑一次，导出就像卡住）
     while((dec.decodeQueueSize>4||venc.encodeQueueSize>4)&&!err&&!exportCancel)await new Promise(r=>{let done=false;const go=()=>{if(done)return;done=true;dec.removeEventListener('dequeue',go);venc.removeEventListener('dequeue',go);r()};
-      dec.addEventListener('dequeue',go);venc.addEventListener('dequeue',go);yieldNow().then(()=>{if(dec.decodeQueueSize<=4&&venc.encodeQueueSize<=4)go()});if(appleEncoder())setTimeout(go,500)});
-    if(appleEncoder()&&watch.stuck()&&i>8)throw new Error('编码器没有输出画面');
+      dec.addEventListener('dequeue',go);venc.addEventListener('dequeue',go);yieldNow().then(()=>{if(dec.decodeQueueSize<=4&&venc.encodeQueueSize<=4)go()})});
     if(i%20===0){const el=(performance.now()-t0)/1000,p=Math.min(1,lastT/dur),left=p>0.02?el/p*(1-p):0;
       status(`正在导出 ${Math.round(p*100)}%${left?`（约剩 ${Math.ceil(left)} 秒）`:''}`);await yieldNow()}}
   await dec.flush();dec.close();await venc.flush();venc.close();if(err)throw err;
@@ -3577,30 +3512,25 @@ async function exportFast(){
   const mb=(window._lastExport.blob.size/1048576).toFixed(0),sec=((performance.now()-t0)/1000).toFixed(0);
   status(`导出完成（${mb}MB，用了 ${sec} 秒）`+(audioOK?'':'（原视频的声音不是 AAC，没有带上声音）'));
   await saveExport();return true}
-async function canEncodeAac(){
-  if(!window.AudioEncoder)return false;
-  try{return !!(await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:192000})).supported}catch(e){return false}}
-const MASK_SUB='导出时先暂停预览和背景特效，速度快很多；进度看右边状态栏';
-function setMask(t){const s=$('expMask')&&$('expMask').querySelector('span');if(s&&t)s.textContent=t}
-function notAllowed(e){return !!(e&&(e.name==='NotAllowedError'||/NotAllowed|user gesture|The request is not allowed/i.test(String(e.message||''))))}
-// 逐帧导出（原来的路径）。电脑 Chrome / Edge 只走这里。
-async function exportWebCodecs(){
-  exportExt='mp4';exportAudio='aac';if($('outExt'))$('outExt').textContent='.mp4';
-  let fastDone=false;try{fastDone=await exportFast()}catch(e){if(exportCancel)throw e;if(appleEncoder()&&/没有输出/.test(String(e&&e.message)))throw e;console.warn('快速导出失败，改用逐帧跳转',e)}finally{bgFrame=null}
-  if(fastDone)return;
-  // 苹果上逐帧这条如果编不了 AAC，成品就没声音。边播边录能把正在播放的声音录进去。
-  if(appleEncoder()&&!(await canEncodeAac()))throw new Error('逐帧导出带不上声音');
-  status('正在准备声音…');
+$('bExport').onclick=async()=>{
+  if(exporting)return;
+  if(!videoReady()){status('请先选视频');return}
+  if(!window.VideoEncoder||!window.Mp4Muxer){status('这个浏览器不支持逐帧导出，请用最新版 Chrome 或 Edge');return}
+  if(!isMember()&&exportRes===1080){exportRes=720;markRes()}
+  exporting=true;exportCancel=false;pause();$('bExport').disabled=true;$('bCancelExp').hidden=false;document.body.classList.add('exporting');$('expMask').hidden=false;
+  try{
+    let fastDone=false;try{fastDone=await exportFast()}catch(e){if(exportCancel)throw e;console.warn('快速导出失败，改用逐帧跳转',e)}finally{bgFrame=null}
+    if(fastDone)return;
+    status('正在准备声音…');
     let aud=null;try{aud=await prepareAudio()}catch(e){console.warn('audio',e)}
     const OUT=exportOut();
-    const vcfg=await pickConfig(videoEncodeConfig(OUT.w,OUT.h,OUT.br));
+    const vcfg=await pickConfig(['avc1.640028','avc1.4d0028','avc1.42e028'].map(codec=>({codec,width:OUT.w,height:OUT.h,bitrate:OUT.br,bitrateMode:'variable',framerate:FPS,avc:{format:'avc'}})));
     if(!vcfg)throw new Error('浏览器不支持 H.264 编码');
     const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',firstTimestampBehavior:'offset',
       video:{codec:'avc',width:OUT.w,height:OUT.h,frameRate:FPS},
       ...(aud?{audio:{codec:'aac',sampleRate:aud.sr,numberOfChannels:aud.ch}}:{})});
     let err=null;
-    const watch=encoderWatch();
-    const venc=new VideoEncoder({output:(c,m)=>{watch.note();muxer.addVideoChunk(c,m)},error:e=>err=e});venc.configure(vcfg);
+    const venc=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>err=e});venc.configure(vcfg);
     if(aud){
       const aenc=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>err=e});aenc.configure(aud.cfg);
       const n=aud.ab.length,step=4096,chans=[...Array(aud.ch).keys()].map(i=>aud.ab.getChannelData(i));
@@ -3617,12 +3547,7 @@ async function exportWebCodecs(){
       drawFrame(i/FPS);
       const f=new VideoFrame(OUT.src(),{timestamp:Math.round(i*1e6/FPS),duration:Math.round(1e6/FPS)});
       venc.encode(f,{keyFrame:i%60===0});f.close();
-      while(venc.encodeQueueSize>6){
-        if(appleEncoder()){
-          await new Promise(r=>{let done=false;const go=()=>{if(done)return;done=true;venc.removeEventListener('dequeue',go);r()};venc.addEventListener('dequeue',go);setTimeout(go,500)});
-          if(watch.stuck()&&i>8)throw new Error('编码器没有输出画面');
-        }else await new Promise(r=>venc.addEventListener('dequeue',r,{once:true}));
-      }
+      while(venc.encodeQueueSize>6)await new Promise(r=>venc.addEventListener('dequeue',r,{once:true}));
       if(i%15===0){const el=(performance.now()-t0)/1000,left=el/(i+1)*(total-i-1);
         status(`正在逐帧导出 ${Math.round(i/total*100)}%（${i}/${total} 帧，约剩 ${Math.ceil(left)} 秒）`)}
     }
@@ -3631,143 +3556,14 @@ async function exportWebCodecs(){
     window._lastExport={blob:new Blob([muxer.target.buffer],{type:'video/mp4'}),name:outFileName()};
     status(aud?'导出完成':'导出完成（这个浏览器没法编码声音，视频里没有声音）');
     await saveExport();
-}
-// 边播边录：画面用画布的 captureStream，时间跟曲子一样长。优先 MP4（Safari、部分 Chrome），不行再 WebM。
-function primeRecAudio(){
-  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-  if(!window._recAudio){const ac=new AC(),src=ac.createMediaElementSource(video),dest=ac.createMediaStreamDestination();
-    src.connect(dest);src.connect(ac.destination);window._recAudio={ac,dest}}
-  window._recAudio.ac.resume().catch(()=>{})}
-function takeAudioTrack(){
-  const cap=video.captureStream||video.mozCaptureStream;
-  if(cap){try{const s=cap.call(video);const a=s.getAudioTracks()[0];
-    if(a){s.getVideoTracks().forEach(t=>{try{t.stop()}catch(e){}});return {track:a,release(){try{a.stop()}catch(e){}}}}}catch(e){console.warn('audio capture',e)}}
-  try{primeRecAudio()}catch(e){console.warn(e)}
-  const t=window._recAudio&&window._recAudio.dest.stream.getAudioTracks()[0];
-  return t?{track:t,release(){}}:null}
-function liveSurface(){
-  const OUT=exportOut();
-  if(OUT.w===W&&OUT.h===H)return {br:OUT.br,canvas:cv,paint(){drawFrame()}};
-  const c=OUT.src();
-  c.id='recCv';const old=$('recCv');if(old&&old!==c)old.remove();
-  if(!c.isConnected)document.querySelector('.stage').appendChild(c);
-  return {br:OUT.br,canvas:c,paint(){drawFrame();OUT.src()}}}
-function unmountRecCanvas(){const c=$('recCv');if(c)c.remove()}
-function makeRecorder(stream,mime,br){
-  const tries=[];
-  if(mime)tries.push({mimeType:mime,videoBitsPerSecond:br,audioBitsPerSecond:128000},{mimeType:mime});
-  tries.push({});
-  let last;for(const opt of tries){try{return new MediaRecorder(stream,opt)}catch(e){last=e}}
-  throw last||new Error('这个浏览器开始录制失败')}
-async function exportRecord(){
-  const mime=pickRecorderMime();
-  exportExt=mime&&/webm/i.test(mime)&&!/mp4/i.test(mime)?'webm':'mp4';
-  exportAudio=exportExt==='webm'?'webm':(/opus/i.test(mime)?'opus':'aac');
-  if($('outExt'))$('outExt').textContent='.'+exportExt;
-  let stream=null,audio=null,rec=null,surface=null,noAudio=false;
-  // play() 必须发生在这次点击里，iPhone 才允许出声、才允许录
-  if(!(video.captureStream||video.mozCaptureStream)){try{primeRecAudio()}catch(e){console.warn(e)}}
-  if(video.currentTime>0.03){try{video.currentTime=0}catch(e){}}
-  const playP=video.play();
-  try{
-    surface=liveSurface();
-    setMask('边播边录，时间跟曲子一样长。请留在这个页面，不要锁屏。');
-    try{await playP}catch(e){if(!(e&&e.name==='AbortError'))throw e;await video.play()}
-    if(video.currentTime>0.15){await waitSeek(0);if(video.paused)await video.play()}
-    if(video.readyState<2)await new Promise(r=>{const go=()=>{video.removeEventListener('loadeddata',go);r()};video.addEventListener('loadeddata',go);setTimeout(go,1500)});
-    surface.paint();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));surface.paint();
-    try{stream=surface.canvas.captureStream(FPS)}catch(e){stream=surface.canvas.captureStream()}
-    audio=takeAudioTrack();noAudio=!audio;
-    if(audio){try{stream.addTrack(audio.track)}catch(e){noAudio=true;console.warn(e)}}
-    rec=makeRecorder(stream,mime,surface.br);
-    const chunks=[];rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data)};
-    let recErr=null;rec.onerror=ev=>{recErr=ev.error||new Error('录制失败')};
-    const stopped=new Promise(r=>{rec.onstop=()=>r()});
-    const dur=video.duration;
-    if(!(dur>0.2)||!isFinite(dur))throw new Error('读不到视频有多长，换一个视频再试');
-    try{rec.start(1000)}catch(e){rec.start()}   // 每秒切一段：iOS 26 及以后不这样切，MP4 会录到一半画面冻住
-    let lastT=-1,still=performance.now();
-    while(!exportCancel&&!recErr&&!video.ended&&video.currentTime<dur-0.04){
-      surface.paint();
-      const t=video.currentTime;
-      if(t>lastT+0.01){lastT=t;still=performance.now()}
-      else if(performance.now()-still>8000)throw new Error('播放停住了。请不要锁屏、不要切到别的应用，再点一次导出');
-      const sub=`边播边录 ${Math.round(Math.min(1,t/dur)*100)}%，大约还要 ${Math.ceil(Math.max(0,dur-t))} 秒。不要锁屏。`;
-      status(sub);setMask(sub);
-      await new Promise(r=>requestAnimationFrame(r))}
-    surface.paint();
-    if(!exportCancel)await new Promise(r=>setTimeout(r,300));
-    try{video.pause()}catch(e){}
-    if(rec.state!=='inactive')rec.stop();
-    await stopped;
-    if(exportCancel)throw new Error('cancelled');
-    if(recErr)throw recErr;
-    if(!chunks.length)throw new Error('没有录到画面');
-    const type=(rec.mimeType||mime||'video/mp4').split(';')[0]||'video/mp4';
-    exportExt=/webm/i.test(type)?'webm':'mp4';
-    if(exportExt==='webm')exportAudio='webm';
-    if($('outExt'))$('outExt').textContent='.'+exportExt;
-    window._lastExport={blob:new Blob(chunks,{type}),name:outFileName()};
-    const mb=(window._lastExport.blob.size/1048576).toFixed(1);
-    const kind=exportExt==='webm'?'WebM（不是 MP4。相册可能放不进去，点「保存视频」选「存储到文件」）':(/opus/i.test(mime)?'MP4（声音是 Opus，不是 AAC。相册如果没声音，用 Chrome 打开这个文件）':'MP4');
-    status(`导出完成（${mb}MB，${kind}）`+(noAudio?'。这次没录上声音':'')+'。');
-    await saveExport();
-  }finally{
-    try{if(rec&&rec.state==='recording')rec.stop()}catch(e){}
-    try{if(stream)stream.getVideoTracks().forEach(t=>t.stop())}catch(e){}
-    try{if(audio)audio.release()}catch(e){}
-    unmountRecCanvas();
-  }
-}
-function failExport(e){
-  if(exportCancel||(e&&e.message==='cancelled')){status('已取消导出');return}
-  if(notAllowed(e)){status('请再点一次「导出视频」。手机要在你点下去的这一下里开始播放，才能边播边录。');return}
-  console.error(e);status('导出失败：'+(e&&e.message||e))}
-$('bExport').onclick=async()=>{
-  if(exporting)return;
-  if(!videoReady()){status('请先选视频');return}
-  const blocked=exportBlockReason();
-  if(blocked){status(blocked);return}
-  if(!isMember()&&exportRes===1080){exportRes=720;markRes()}
-  const useLive=forceLiveRec||!canWebCodecs();
-  exporting=true;exportCancel=false;pause();$('bExport').disabled=true;$('bResave').hidden=true;$('bCancelExp').hidden=false;
-  document.body.classList.add('exporting');if(useLive)document.body.classList.add('liveRec');$('expMask').hidden=false;
-  try{
-    if(useLive)await exportRecord();
-    else await exportWebCodecs();
-  }catch(e){
-    if(exportCancel||(e&&e.message==='cancelled'))status('已取消导出');
-    else if(!useLive&&canLiveRec()&&!chromiumDesktop()){
-      console.warn('逐帧导出失败，改用边播边录',e);
-      forceLiveRec=true;explainExport();
-      try{document.body.classList.add('liveRec');await exportRecord()}
-      catch(e2){failExport(e2)}
-    }else failExport(e);
-  }finally{
-    exporting=false;$('bExport').disabled=false;$('bCancelExp').hidden=true;
-    document.body.classList.remove('exporting','liveRec');$('expMask').hidden=true;setMask(MASK_SUB);
-  }
+  }catch(e){if(exportCancel||e.message==='cancelled')status('已取消导出');else{console.error(e);status('导出失败：'+(e.message||e))}}
+  finally{exporting=false;$('bExport').disabled=false;$('bCancelExp').hidden=true;document.body.classList.remove('exporting');$('expMask').hidden=true}
 };
 
 // 保存导出的视频：在线页面用平台的下载确认，本地打开时直接下载
 // 告诉用户文件存到哪了、怎么找（老师们常找不到“下载”文件夹）
 const whereTip=name=>`文件名「${name}」。找不到的话：Chrome / Edge 点右上角的下载图标（↓），再点文件旁边的文件夹图标；Mac 打开“访达”，左边点“下载”；Windows 打开“此电脑”→“下载”。`;
-// 自动保存（导出刚结束时调用）：电脑上的 Chrome / Edge 等用户点「保存视频」选位置；手机上用系统分享菜单
-function clickDownload(){
-  const {blob,name}=window._lastExport;
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.rel='noopener';
-  document.body.appendChild(a);a.click();a.remove()}
-function saveLead(){return exportAudio==='webm'?'这是 WebM，不是 MP4。':exportAudio==='opus'?'声音是 Opus，不是 AAC。相册如果没声音，用 Chrome 打开。':''}
-function phoneWhere(name){
-  if(/Android/i.test(navigator.userAgent))return `文件名「${name}」。一般在系统的「下载」里，通知栏点一下也能打开。`;
-  return `文件名「${name}」。点「保存视频」后，选「存储视频」进相册，或选「存储到文件」。`}
-async function shareExport(){
-  const {blob,name}=window._lastExport;
-  const type=blob.type||(exportExt==='webm'?'video/webm':'video/mp4');
-  const file=new File([blob],name,{type});
-  if(!navigator.share)return false;
-  if(navigator.canShare&&!navigator.canShare({files:[file]}))return false;
-  await navigator.share({files:[file],title:name});return true}
+// 自动保存（导出刚结束时调用）：本机版直接下载到“下载”文件夹，同时显示“保存到其他位置”按钮
 async function saveExport(){
   const {blob,name}=window._lastExport;
   const dl=window.claude?.use?await window.claude.use('downloads').catch(()=>null):null;
@@ -3776,36 +3572,25 @@ async function saveExport(){
     catch(e){status(e.code==='declined'?'你取消了保存，可以点“💾 保存视频”':'保存失败：'+(e.message||e.code))}
     $('bResave').hidden=false;return;
   }
-  if(phoneLike()&&navigator.share){
-    $('bResave').hidden=false;
-    const lead=saveLead();
-    status(exportAudio==='webm'?'导出好了！这是 WebM，不是 MP4。点「💾 保存视频」，选「存储到文件」。':(lead?'导出好了！'+lead+'再点「💾 保存视频」，选「存储视频」或「存储到文件」。':'导出好了！点下面的「💾 保存视频」，再选「存储视频」或「存储到文件」。'));
-    return}
-  if(window.showSaveFilePicker&&!phoneLike()){   // Chrome / Edge：让用户自己选位置（必须点按钮才能弹窗，所以先停在这里等用户点）
-    $('bResave').hidden=false;const lead=saveLead();status('导出好了！点下面的「💾 保存视频」，选一个好找的位置（比如“桌面”）保存。'+(lead?' '+lead:''));return}
-  clickDownload();
-  $('bResave').hidden=false;
-  status(phoneLike()?('导出完成，已开始下载。'+phoneWhere(name)):('导出完成，已下载到电脑的“下载”文件夹。'+whereTip(name)));
+  if(window.showSaveFilePicker){   // Chrome / Edge：让用户自己选位置（必须点按钮才能弹窗，所以先停在这里等用户点）
+    $('bResave').hidden=false;status('导出好了！点下面的「💾 保存视频」，选一个好找的位置（比如“桌面”）保存。');return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  $('bResave').hidden=false;status('导出完成，已下载到电脑的“下载”文件夹。'+whereTip(name));
 }
-// 点按钮保存：手机弹出系统分享；电脑能选位置就弹“另存为”
+// 点按钮保存：能选位置就弹“另存为”窗口
 async function saveExportPick(){
   if(!window._lastExport)return;const {blob,name}=window._lastExport;
-  if(phoneLike()&&navigator.share){
-    try{if(await shareExport()){const lead=saveLead();status((exportAudio==='webm'?'已打开分享菜单。选「存储到文件」把 WebM 留下。':'已打开分享菜单。选「存储视频」进相册，或选「存储到文件」。')+(lead&&exportAudio!=='webm'?' '+lead:''));return}}
-    catch(e){if(e&&e.name==='AbortError'){status('你取消了保存，可以再点「💾 保存视频」');return}console.warn(e)}}
-  if(window.showSaveFilePicker&&!window.claude?.use&&!phoneLike()){
-    try{const ext=exportExt==='webm'?'webm':'mp4',mime=ext==='webm'?'video/webm':'video/mp4';
-      const h=await window.showSaveFilePicker({suggestedName:name,startIn:'desktop',types:[{description:ext==='webm'?'WebM 视频':'MP4 视频',accept:{[mime]:['.'+ext]}}]});
+  if(window.showSaveFilePicker&&!window.claude?.use){
+    try{const h=await window.showSaveFilePicker({suggestedName:name,startIn:'desktop',types:[{description:'MP4 视频',accept:{'video/mp4':['.mp4']}}]});
       const wr=await h.createWritable();await wr.write(blob);await wr.close();status(`已保存：「${h.name}」，就在你刚才选的文件夹里。`);return}
     catch(e){if(e&&e.name==='AbortError'){status('你取消了保存，可以再点「💾 保存视频」');return}console.warn(e)}}
-  clickDownload();
-  status(phoneLike()?('已开始下载。'+phoneWhere(name)):('已开始下载。'+whereTip(name)))}
+  return saveExport()}
 $('bResave').onclick=saveExportPick;
 // 导出文件名：默认和视频同名；用户改过就用改的（随项目保存）。去掉文件名里不能用的字符
 const videoBase=()=>videoFile&&videoFile.name?videoFile.name.replace(/\.[^.]+$/,''):'';
 let autoOutName='';   // 上次自动填进去的视频名：用户没改过名字时，换视频跟着换
 function setOutNameFromVideo(){const v=videoBase(),el=$('nOutName');if(!v)return;if(!el.value.trim()||el.value===autoOutName){el.value=v;autoOutName=v}}
-function outFileName(){let n=($('nOutName').value||'').trim().replace(/\.(mp4|webm)$/i,'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/^\.+/,'').trim();if(!n)n=videoBase()||'五线谱动态';return n+'.'+exportExt}
+function outFileName(){let n=($('nOutName').value||'').trim().replace(/\.mp4$/i,'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/^\.+/,'').trim();if(!n)n=videoBase()||'五线谱动态';return n+'.mp4'}
 $('nOutName').addEventListener('input',()=>scheduleSave());
 $('bCancelExp').onclick=()=>{exportCancel=true;status('正在取消导出…')};
 // 面板分页（记住上次停在哪一页）
