@@ -2657,7 +2657,7 @@ function drawFrame(at){
   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
   ctx.fillStyle=bgMode==='green'?'#00b140':'#000';ctx.fillRect(0,0,W,H);
   const fw=bgFrame?bgFrame.f.displayWidth:video.videoWidth,fh=bgFrame?bgFrame.f.displayHeight:video.videoHeight;
-  if(bgMode==='green'||(!bgFrame&&(bgMode==='black'||!videoReady()||video.readyState<2))){}
+  if(bgMode==='green'||bgMode==='black'||(!bgFrame&&(!videoReady()||video.readyState<2))){}
   else if(!(fw>0&&fh>0)){if(!bgFrame)warnNoPicture()}   // 视频有声音但浏览器解不出画面
   else{const rot=bgFrame?bgFrame.rot:0,src=bgFrame?bgFrame.f:video;
     const g=bgGeom(fw,fh,rot),vw=g.vw,vh=g.vh,k=g.k,R=g.R;   // 竖拍的手机视频：文件里是横的，带 90° 旋转标记
