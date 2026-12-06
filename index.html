@@ -3311,7 +3311,11 @@ $('fXml').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 // 打点校准：每小节第一拍按空格
 $('bTap').onclick=()=>{tapMode=!tapMode;$('bTap').textContent=tapMode?'结束打点':'开始打点';
   if(tapMode){taps=[];seek(0);play();status('打点中：每小节第一拍按空格')}else finishTaps()};
-$('bTapReset').onclick=()=>{if(isUploadedScore){applyFixed();return}beats=AUTO_BEATS.slice();beatPos=AUTO_BEATS.map((_,i)=>i);try{localStorage.removeItem('taps')}catch(e){}status('已恢复自动对齐')};
+$('bTapReset').onclick=()=>{
+  try{localStorage.removeItem('taps')}catch(e){}
+  taps=[];
+  if(isUploadedScore){if(scoreNotes.length&&videoReady())autoAlign(false);else applyFixed();return}
+  beats=AUTO_BEATS.slice();beatPos=AUTO_BEATS.map((_,i)=>i);status('已恢复自动对齐')};
 document.addEventListener('keydown',e=>{
   if(e.code!=='Space'||e.target.tagName==='INPUT')return;e.preventDefault();
   if(tapMode){taps.push(now());status(`已打 ${taps.length} 个小节`)}else isPlaying()?pause():play();
