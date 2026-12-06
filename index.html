@@ -1564,9 +1564,17 @@ function alignFactory(){
     // 估整体速度（演奏比谱快/慢多少），按这个速度重算谱子再对一次，并且偏好匀速
     const r0=(pc[pc.length-1]-pc[0])/Math.max(1,pc.length-1);
     //   范围放宽到 0.33–3.5 倍：图片识谱认不出 ♩=60 这种速度记号时谱子按默认 120 拍算，慢歌会差两倍多（以前超过 2 倍就不重算，开头几拍会被跳过）
-    if(r0>0.33&&r0<3.5){sc*=r0;Sc=scoreFeatures(notes,sec,A.dt)}
+    const scaled=r0>0.33&&r0<3.5;if(scaled){sc*=r0;Sc=scoreFeatures(notes,sec,A.dt)}
     // 第二遍粗对齐：偏好匀速，并允许“跳过谱子的一段”（演奏版本删了段落、视频剪辑过）。最少跳 1 小节；每跳过一行付平均匹配代价，另加固定罚分
-    if(Sc.frames*A.frames<=4e7){const rowsPerBar=Math.max(4,Math.round(4*spbAvg()/A.dt));pc=dtw(Sc,A,0.15,{rows:rowsPerBar,perRow:0.6,fixed:rowsPerBar*1},anchor)}
+    const canRefine=Sc.frames*A.frames<=4e7;
+    if(canRefine){const rowsPerBar=Math.max(4,Math.round(4*spbAvg()/A.dt));pc=dtw(Sc,A,0.15,{rows:rowsPerBar,perRow:0.6,fixed:rowsPerBar*1},anchor)}
+    else if(scaled&&pc.length!==Sc.frames){
+      // 速度一变，谱子的帧数也变了，但这遍格子数超预算，pc 还停在旧尺度上。细对齐用的是新尺度，
+      // 多出来的后半段会被钳在第一遍的最后一格（录音末尾）。按相同的拍位把旧路径拉到新帧数上。
+      const old=pc,n=Sc.frames,npc=new Int32Array(n);
+      for(let i=0;i<n;i++){const x=n>1?i*(old.length-1)/(n-1):0,i0=x|0,i1=Math.min(old.length-1,i0+1);
+        npc[i]=Math.round(old[i0]+(old[i1]-old[i0])*(x-i0))}
+      npc.skips=old.skips||[];pc=npc}
     const skipsC=pc.skips||[];
     // 细对齐：谱子细帧，沿粗路径 ±1 秒；有跳段时分段做
     const Sf=scoreFeatures(notes,sec,F.dt);
