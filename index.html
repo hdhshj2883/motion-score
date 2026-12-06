@@ -3116,6 +3116,8 @@ const LOOK_SLIDERS={sVidH:'vidH',sCropL:'cropL',sCropR:'cropR',sCropT:'cropT',sC
 function getLook(){const o={sliders:{},staffGap,marks:{...marks},glowOn,glowStyle,sparkOn,titleMode,endHold,scoreStyle,subtitle:$('iSubtitle').value,zoomMode,bgMode,orientMode,exportRes,fitMode,layoutMode,scoreBg,vidFill,outName:$('nOutName').value,outAuto:autoOutName};for(const id in LOOK_SLIDERS)o.sliders[id]=+$(id).value;return o}
 function applyLook(o,withLead){if(!o)return;
   if(withLead&&typeof o.outName==='string'){$('nOutName').value=o.outName;autoOutName=o.outAuto||''}   // 文件名只跟项目走，不跟预设走
+  // 方向要先于滑块：换方向时 applyOrient 会把谱子大小、高度设成该方向的默认值，保存的滑块再盖回去
+  if(o.orientMode==='auto'||o.orientMode==='portrait'||o.orientMode==='landscape'){orientMode=o.orientMode;applyOrient()}
   for(const id in o.sliders||{}){if(id==='sLead'&&!withLead)continue;if($(id))setSlider(id,o.sliders[id])}
   if(o.marks)Object.assign(marks,o.marks);markMarks();
   if(typeof o.glowOn==='boolean'){glowOn=o.glowOn;markGlow()}
