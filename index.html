@@ -1418,12 +1418,13 @@ function buildScoreXml(title,keyFifths,bars){
         const stem=vs.length===1?'':k===0?'<stem>up</stem>':'<stem>down</stem>';
         let r;try{r=xVoice(v.trim(),staff,base+k,stem,k===0?evs:[],ties,slurs[staff])}
         catch(e){problems.push(`第 ${n+1} 小节${staff===1?'右手':'左手'}：${e.message}`);r=xVoice(`f:${need/XD}`,staff,base+k,'',[]);r.dur=need}
+        let emitted=r.dur;
         if(Math.abs(r.dur-need)>0.01){
           problems.push(`第 ${n+1} 小节${staff===1?'右手':'左手'}${vs.length>1?'第'+(k+1)+'声部':''}：拍数是 ${+(r.dur/XD).toFixed(2)}，应为 ${+(need/XD).toFixed(2)}`);
-          if(r.dur<need)r.xml+=`<forward><duration>${need-r.dur}</duration><voice>${base+k}</voice><staff>${staff}</staff></forward>`;
+          if(r.dur<need){r.xml+=`<forward><duration>${need-r.dur}</duration><voice>${base+k}</voice><staff>${staff}</staff></forward>`;emitted=need}
         }
-        parts.push(r.xml)})});
-    const body=dirs+parts[0]+parts.slice(1).map(x=>`<backup><duration>${need}</duration></backup>${x}`).join('');
+        parts.push({xml:r.xml,dur:emitted})})});
+    let at=0;const body=dirs+parts.map((p,i)=>{const bak=i?`<backup><duration>${at}</duration></backup>`:'';at=p.dur;return bak+p.xml}).join('');
     const bar=n===bars.length-1?'<barline location="right"><bar-style>light-heavy</bar-style></barline>':'';
     ms.push(`<measure number="${n+1}">${attrs}${body}${bar}</measure>`)});
   return {problems,xml:'<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1">'+
