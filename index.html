@@ -2337,8 +2337,6 @@ function drawSlurSparks(ctx,arcs,camX,k,t,glow,edgeAt,amp){
 let bandGeom=null,bandGeomSrc=null;
 let tapMode=false,taps=[],videoFile=null;
 
-try{const s=JSON.parse(localStorage.getItem('taps')||'null');if(s&&s.length>1)applyTaps(s)}catch(e){}
-
 // ---------- 时间 ----------
 function now(){return videoReady()?video.currentTime:(clock.playing?clock.base+(performance.now()-clock.t0)/1000:clock.base)}
 function videoReady(){return video.src&&video.readyState>=1}
@@ -3333,6 +3331,8 @@ function applyTaps(tp){ // 每小节第一拍的时间 → 每拍时间（按每
   beats=tim;beatPos=pos;scheduleSave();
 }
 const totalBeats=()=>cursorPts.length?Math.ceil(cursorPts[cursorPts.length-1].b):0;
+// 页面开头就读会赶上 totalBeats / saveTimer 还没初始化，异常被吃掉，打点就丢了。等这两个都在再恢复。
+try{const s=JSON.parse(localStorage.getItem('taps')||'null');if(s&&s.length>1)applyTaps(s)}catch(e){}
 // 固定速度：第 0 拍在 start 秒，每拍 60/bpm 秒
 function fixedBeats(bpm,start){const n=totalBeats()+BPB*2;return Array.from({length:n+1},(_,i)=>start+i*60/bpm)}
 // 按谱子速度对齐：每小节用谱子里标的速度（中途变速也能跟上），“每分钟拍数”按开头的速度等比例调快调慢
