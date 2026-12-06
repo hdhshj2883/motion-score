@@ -696,6 +696,7 @@ const VEC=(()=>{
     0xE19A:['clef','C'],0xE19C:['clef','F'],0xE19E:['clef','G'],0xE09A:['tsym',[4,4]],0xE09B:['tsym',[2,2]]};   // Emmentaler：C44 在前、C22（¢）在后
   const MUSICFONT=/MScore|Opus|Sonata|Maestro|Petrucci|Helsinki|Reprise|Inkpen|Jazz|Engraver|November|Golden|Broadway|Bravura|Leland|Petaluma|Emmentaler|Gonville|Finale|Ash|Sebastian|Chaconne|Kousaku|Toccata|Anastasia|Pmusic/i;   // Chaconne、Kousaku、Toccata 等也是 Finale 的 Sonata 键位字体
   const isMusic=g=>MUSICFONT.test(g.font)||!!g.musicKind;
+  const isPua=g=>{const cp=g.ch?g.ch.codePointAt(0):0;return cp>=0xE000&&cp<=0xF8FF};
   function classify(g){
     const cp=g.ch?g.ch.codePointAt(0):0;
     if((/^MScore$/i.test(g.font)||g.musicKind==='mscore2')&&MSCORE2[cp])return MSCORE2[cp];
@@ -1013,7 +1014,7 @@ const VEC=(()=>{
         dyns.push({x:g.x,y:g.y,s:DYNLET[g.ch]})}
       // 表情文字（sonore、sempre molto legato…）：普通字体，不在音乐字体里。速度记号旁边的数字不算
       const texts=[];
-      {const raw=v.glyphs.filter(g=>!g.musicKind&&g.ch&&g.ch.trim()&&inSys(g.y)&&stvs.some(st=>Math.abs(g.y-(st.top+st.bot)/2)<sp*8));
+      {const raw=v.glyphs.filter(g=>!isMusic(g)&&!isPua(g)&&g.ch&&g.ch.trim()&&inSys(g.y)&&stvs.some(st=>Math.abs(g.y-(st.top+st.bot)/2)<sp*8));
         const tempoNum=g=>/[0-9]/.test(g.ch)&&v.glyphs.some(o=>(o.ch==='»'||o.ch==='=')&&isMusic(o)&&Math.abs(o.y-g.y)<g.size*0.7&&g.x>o.x-g.size&&g.x<o.x+g.size*8);
         const gs=raw.filter(g=>!tempoNum(g)).sort((a,b)=>a.y-b.y||a.x-b.x);
         const lines=[];
@@ -1302,7 +1303,7 @@ const VEC=(()=>{
       if(b.time){if(b._meter===shown&&b.time!==b._meter||b.time===shown)b.timeHide=true;else if(b.time===b._meter)shown=b._meter;else if(shown===null){shown=b._meter}else b.timeHide=b._meter===shown}
       if(b.key!=null){if(b.key===prevKey)b.key=null;else prevKey=b.key}delete b._L;delete b._rs;delete b._re;delete b._meter}
     // 第一页最上面、字号最大的一行文字是曲名（PDF 里空格被拆开，按空隙补回去）
-    let title=null;{const pg=pagesData[0];if(pg){const gs=pg.glyphs.filter(g=>!g.musicKind&&g.ch&&g.ch.trim()&&g.y<pg.H*0.28).sort((a,b)=>a.y-b.y||a.x-b.x);const lines=[];
+    let title=null;{const pg=pagesData[0];if(pg){const gs=pg.glyphs.filter(g=>!isMusic(g)&&!isPua(g)&&g.ch&&g.ch.trim()&&g.y<pg.H*0.28).sort((a,b)=>a.y-b.y||a.x-b.x);const lines=[];
       for(const g of gs){const ln=lines.find(l=>Math.abs(l.y-g.y)<Math.max(2,g.size*0.35)&&g.x-l.x1<g.size*2.2);if(ln){if(g.x-ln.x1>g.size*0.15)ln.s+=' ';ln.s+=g.ch;ln.x1=g.x+(g.w||0);ln.size=Math.max(ln.size,g.size)}else lines.push({y:g.y,x1:g.x+(g.w||0),s:g.ch,size:g.size})}
       const cand=lines.filter(l=>l.size>=12&&l.s.replace(/\s/g,'').length>8&&!/copyright/i.test(l.s)).sort((a,b)=>b.size-a.size||a.y-b.y);if(cand[0])title=cand[0].s.replace(/\s+/g,' ').trim()}}
     return {key:key0,tempo,bars:outBars,repeats,title}}
