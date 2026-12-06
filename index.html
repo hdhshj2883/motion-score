@@ -533,7 +533,7 @@ const OMR=(()=>{
   // 事件 → 简写记法
   const LET='CDEFGAB',SHARPS='FCGDAEB';
   function pitchName(step,alt){return LET[((step%7)+7)%7]+(alt>0?'#':alt<0?'b':'')+Math.floor(step/7)}
-  function durTok(q){const T=[[4,'w'],[3,'h.'],[2,'h'],[1.5,'q.'],[1,'q'],[0.75,'e.'],[0.5,'e'],[0.375,'s.'],[0.25,'s'],[0.125,'s']];
+  function durTok(q){const T=[[4,'w'],[3,'h.'],[2,'h'],[1.5,'q.'],[1,'q'],[0.75,'e.'],[0.5,'e'],[0.375,'s.'],[0.25,'s'],[0.1875,'t.'],[0.125,'t']];
     let b=T[0];for(const t of T)if(Math.abs(t[0]-q)<Math.abs(b[0]-q))b=t;return b[1]}
   function toBars(sys,key){
     const keyAlt=step=>{const L=LET[((step%7)+7)%7];if(key>0)return SHARPS.slice(0,key).includes(L)?1:0;if(key<0)return SHARPS.split('').reverse().join('').slice(0,-key).includes(L)?-1:0;return 0};
