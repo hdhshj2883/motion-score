@@ -792,7 +792,7 @@ const VEC=(()=>{
           const d={...h,dup:true,stem:st};st.heads.push(d);heads.push(d);break}}
       // 符杠可以越过两行之间的分界线一点（音很高 / 很低时）：只有符干末端碰到的才算，所以放宽不会算到别的行
       const beams=v.paths.filter(p=>p.kind==='fill'&&!p.curved&&p.pts.length>=4&&p.pts.length<=6&&p.bbox[3]>=yTop-sp*2.5&&p.bbox[1]<yBot+sp*2.5).filter(p=>{const w=p.bbox[2]-p.bbox[0],h=p.bbox[3]-p.bbox[1];
-        if(w<=sp*0.8||w>sp*40)return false;const yy=beamYat(p,(p.bbox[0]+p.bbox[2])/2);return yy&&yy[1]-yy[0]<sp*1.2&&h<sp*8});   // 细长的平行四边形；整页背景之类的不算
+        if(w<=sp*0.8||w>(stvs[0].x1-stvs[0].x0)+sp)return false;const yy=beamYat(p,(p.bbox[0]+p.bbox[2])/2);return yy&&yy[1]-yy[0]<sp*1.2&&h<sp*8});   // 细长的平行四边形；超过一行谱宽的是背景之类，不算。以前上限 40 个线距，一行被拉宽时整组符杠会被丢掉
       const flags=S.filter(s=>s.t==='flag');
       // 每个符尾只归最近的那根符干（否则会被左右相邻的符干重复计算）
       const flagOwner=f=>{if(f.owner!==undefined)return f.owner;let best=null,bd=1e9;for(const st of stems){if(!st.heads.length)continue;const far=Math.min(...st.heads.map(h=>h.y))>st.y0+sp*0.8?st.y0:st.y1;
