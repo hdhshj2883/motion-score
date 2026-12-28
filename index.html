@@ -212,7 +212,7 @@ const OMR=(()=>{
         parts.push({x0:hl.x0,x1:hl.x1,y0:Math.round(gy-sp*0.3),y1:Math.round(gy+sp*0.3),w:hl.w,h:Math.round(sp*0.6),cx:hl.cx,cy:gy,area:hl.area/k,split:true})}
       if(globalThis.OMRDBG2)console.log('SPLIT',Math.round(hl.cx),Math.round(hl.cy),'w',+(hl.w/sp).toFixed(2),'h',+(hl.h/sp).toFixed(2),'k',k,'area',+(hl.area/sp/sp).toFixed(2));
       holes.splice(i,1,...parts)}
-    for(const hl of holes){if(hl.w<sp*0.3||hl.w>sp*1.05||hl.h<sp*0.2||hl.h>sp*0.9||hl.area<sp*sp*0.05)continue;
+    for(const hl of holes){if(hl.w<sp*0.3||hl.w>sp*1.22||hl.h<sp*0.2||hl.h>sp*0.9||hl.area<sp*sp*0.05)continue;   // 二分音符的洞常到 1.1 个线距宽，1.05 会把整颗二分音符丢掉
       if(!hl.split&&hl.area>hl.w*hl.h*0.86)continue;   // 符头里的洞是斜的椭圆（全音符的洞差不多一样高宽，也只填外框的 2/3 左右）；填得太满（方方正正）的是方括号（l.h.）、符干和别的线围出来的
       if(heads.some(hd=>Math.abs(hd.x-hl.cx)<sp*0.6&&Math.abs(hd.y-hl.cy)<sp*0.4))continue;
       heads.push({x:hl.cx,y:hl.cy,filled:false,hole:hl})}
