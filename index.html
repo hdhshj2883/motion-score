@@ -1045,7 +1045,10 @@ const VEC=(()=>{
     const tieOpen=new Map(),clefNow=['G','F'];   // 跨小节的连音线：谱表+音级 → 升降
     const pname=(st,al)=>LET[((st%7)+7)%7]+(al>0?'#'.repeat(al):al<0?'b'.repeat(-al):'')+Math.floor(st/7);
     for(const S of all){
-      const {stvs,sp}=S,edges=[stvs[0].x0,...S.bars];
+      const {stvs,sp}=S;let edges=[stvs[0].x0,...S.bars];
+      // 行首反复记号的小节线在谱号、拍号后面，谱表左端到这根线之间没有音符，以前会多出一小节空拍
+      if(edges.length>2){const a=edges[0],b=edges[1];
+        if(!S.chords.some(c=>c.x>a&&c.x<b)&&!S.rests.some(r=>r.x>a&&r.x<b))edges=edges.slice(1)}
       // 连音线：一段弯曲的填充，两头分别贴着两个同音高的符头
       const headsAll=S.chords.flatMap(c=>c.heads.map(h=>({h,c})));
       // 音高按符头自己所在的谱表算（跨两个谱表的和弦：一根符干连着上下两个谱表的音，下面那些要按低音谱号读）
