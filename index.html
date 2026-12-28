@@ -870,8 +870,9 @@ const VEC=(()=>{
       const keyChanges=[];
       const keyAccOf=si=>{const cl=clefs[si];const res=[];
         for(const a of accs){if(staffOf(a.y)!==si)continue;
-          // 前面最近的是谱号或小节线、中间没有符头 → 调号
-          const prevHead=chords.some(c=>c.staff===si&&c.x<a.x&&c.x>a.x-sp*12&&!c.grace);
+          // 前面最近的是谱号或小节线、中间没有符头 → 调号。只看本小节：上一小节末尾的音常常不到 12 个线距，以前会把改调号当成普通升降号
+          const prevBar=bars.reduce((m,x)=>x<a.x-0.4&&x>m?x:m,stvs[si].x0);
+          const prevHead=chords.some(c=>c.staff===si&&c.x<a.x&&c.x>prevBar&&!c.grace);
           const nearHead=chords.some(c=>c.staff===si&&c.heads.some(h=>h.x>a.x&&h.x<a.x+sp*3&&Math.abs(h.y-a.y)<sp*0.3));
           if(!prevHead&&!nearHead){a.key=true;res.push(a)}}
         return res};
