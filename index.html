@@ -3089,7 +3089,7 @@ function applyScoreStyle(style){
   if(style!=='band'&&style!=='classic'||style===scoreStyle)return;
   if(style==='band'){
     lookBeforeBand=getLook();scoreStyle='band';
-    setMarks({roman:false,pedal:false,chord:true,ahead:true,slur:true,slurGrow:false,dyn:true,gliss:true});
+    setMarks({roman:false,pedal:false,chord:true,ahead:true,slur:true,slurGrow:true,dyn:true,gliss:true});
     glowOn=true;glowStyle='bloom';sparkOn=true;titleMode='keep';endHold=true;zoomMode='off';
     markGlow();markEnd();markMarks();markZoomAll();
     if(orientNow!=='portrait'){const b=document.querySelector('[data-orient="portrait"]');if(b)b.click()}
@@ -3113,11 +3113,14 @@ markScoreStyle();
 
 // ---------- 外观设置：读写（自动保存、预设共用） ----------
 const LOOK_SLIDERS={sVidH:'vidH',sCropL:'cropL',sCropR:'cropR',sCropT:'cropT',sCropB:'cropB',sCropZ:'cropZ',sCropX:'cropX',sCropY:'cropY',sScale:'scale',sY:'y',sPH:'ph',sShadow:'shadow',sGlow:'glow',sGlowSize:'glowSize',sSpark:'spark',sZoom:'zoom',sEvery:'every',sFx:'fx',sFy:'fy',sLead:'lead'};
-function getLook(){const o={sliders:{},staffGap,marks:{...marks},glowOn,glowStyle,sparkOn,titleMode,endHold,scoreStyle,subtitle:$('iSubtitle').value,zoomMode,bgMode,orientMode,exportRes,fitMode,layoutMode,scoreBg,vidFill,outName:$('nOutName').value,outAuto:autoOutName};for(const id in LOOK_SLIDERS)o.sliders[id]=+$(id).value;return o}
+function getLook(){const o={lookVer:2,sliders:{},staffGap,marks:{...marks},glowOn,glowStyle,sparkOn,titleMode,endHold,scoreStyle,subtitle:$('iSubtitle').value,zoomMode,bgMode,orientMode,exportRes,fitMode,layoutMode,scoreBg,vidFill,outName:$('nOutName').value,outAuto:autoOutName};for(const id in LOOK_SLIDERS)o.sliders[id]=+$(id).value;return o}
 function applyLook(o,withLead){if(!o)return;
   if(withLead&&typeof o.outName==='string'){$('nOutName').value=o.outName;autoOutName=o.outAuto||''}   // 文件名只跟项目走，不跟预设走
   for(const id in o.sliders||{}){if(id==='sLead'&&!withLead)continue;if($(id))setSlider(id,o.sliders[id])}
-  if(o.marks)Object.assign(marks,o.marks);markMarks();
+  if(o.marks)Object.assign(marks,o.marks);
+  // 旧版「琴键上白谱」会把动态连线关掉并写进已保存外观；没有 lookVer 的旧记录恢复默认打开
+  if(o.scoreStyle==='band'&&o.marks&&o.marks.slurGrow===false&&o.lookVer!==2)marks.slurGrow=true;
+  markMarks();
   if(typeof o.glowOn==='boolean'){glowOn=o.glowOn;markGlow()}
   if(typeof o.endHold==='boolean'){endHold=o.endHold;markEnd()}
   if(o.glowStyle)glowStyle=o.glowStyle;if(typeof o.sparkOn==='boolean')sparkOn=o.sparkOn;else if(o.glowStyle)sparkOn=o.glowStyle==='bloom';if(o.titleMode)titleMode=o.titleMode;if(o.scoreStyle==='band'||o.scoreStyle==='classic')scoreStyle=o.scoreStyle;if(typeof o.subtitle==='string')$('iSubtitle').value=o.subtitle;markGlow();markScoreStyle();
