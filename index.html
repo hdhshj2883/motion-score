@@ -2153,7 +2153,7 @@ input[type=text],input[type=number]{border-radius:12px;border-color:var(--glass-
       <div class="pane" data-pane="look" role="tabpanel" hidden>
         <div class="group">
           <div class="gt">画面样式</div>
-          <div class="btns"><button data-sstyle="classic">标准白谱</button><button data-sstyle="band">琴键上白谱</button></div>
+          <div class="btns"><button data-sstyle="classic">标准白谱</button><button data-sstyle="band">琴键上白谱</button><button data-sstyle="cosmos">星云叠谱</button></div>
           <div class="hint" id="sstyleHint">标准白谱：白音符直接叠在画面上，谱号跟着谱子一起流走。要做成参考视频那样，点「琴键上白谱」。</div>
         </div>
         <div class="group">
@@ -2651,11 +2651,196 @@ function frameVeil(t){
   let v=t<fin?1-sm(t/fin):0;
   if(dur>fin+fout+0.3){const left=dur-t;if(left<fout)v=Math.max(v,1-sm(Math.max(0,left/fout)))}
   return v}
+// 星云叠谱：可选画面。钢琴谱仍是上下两行一起走，再把后面几段谱叠在下面，整叠一起往左流。
+// 背景按曲子进度换：开头暗红星云，中间黑盘和光芒，后段金色光束，结尾再偏红。预览和导出用同一个时间，画面一致。
+function cosmosSmooth(a,b,x){const u=Math.max(0,Math.min(1,(x-a)/Math.max(1e-6,b-a)));return u*u*(3-2*u)}
+function cosmosDuration(){
+  if(videoReady()&&isFinite(video.duration)&&video.duration>0.5)return video.duration;
+  if(items.length)return Math.max(8,beatToTime(totalBeats())+1.2);
+  return 24}
+function cosmosRows(){return H>=W?3:2}
+function drawCosmosBg(t){
+  const dur=cosmosDuration(),u=Math.max(0,Math.min(1,t/dur));
+  const eclipse=cosmosSmooth(0.32,0.42,u)*(1-cosmosSmooth(0.56,0.66,u));
+  const gold=cosmosSmooth(0.54,0.64,u)*(1-cosmosSmooth(0.82,0.92,u));
+  const redBack=cosmosSmooth(0.86,0.96,u);
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,gold>0.35?'#1a0c06':'#140308');
+  g.addColorStop(0.45,gold>0.2?'#3a1608':'#3a0810');
+  g.addColorStop(1,gold>0.25?'#2a1206':'#1a0408');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // 星云：几团慢慢挪的暗红光
+  const blobs=[[0.22,0.28,0.55,0.9],[0.72,0.18,0.42,0.7],[0.48,0.62,0.62,0.8],[0.18,0.78,0.38,0.55],[0.82,0.70,0.46,0.6]];
+  for(let i=0;i<blobs.length;i++){
+    const b=blobs[i],ox=Math.sin(t*0.07+i*1.7)*W*0.04,oy=Math.cos(t*0.05+i)*H*0.03;
+    const cx=b[0]*W+ox,cy=b[1]*H+oy,r=b[2]*Math.max(W,H)*0.55;
+    const rg=ctx.createRadialGradient(cx,cy,0,cx,cy,r);
+    const warm=gold*0.55+redBack*0.15;
+    rg.addColorStop(0,`rgba(${140+warm*80},${18+warm*40},${22+warm*10},${0.34*b[3]*(1-gold*0.25)})`);
+    rg.addColorStop(0.45,`rgba(${90+warm*50},${10+warm*20},${16},${0.16*b[3]})`);
+    rg.addColorStop(1,'rgba(20,0,4,0)');
+    ctx.fillStyle=rg;ctx.fillRect(0,0,W,H)}
+  // 黑盘和放射光芒：中段出现，后段让给金色光束
+  if(eclipse>0.01){
+    const cx=W*0.64,cy=H*0.27,rad=Math.min(W,H)*0.23;
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    const rays=72;
+    for(let i=0;i<rays;i++){
+      const ang=i/rays*Math.PI*2+t*0.012,len=rad*(2.1+0.8*sparkUnit(i*17+3));
+      const a0=eclipse*(0.22+0.28*sparkUnit(i*9+1));
+      ctx.strokeStyle=`rgba(255,${110+Math.round(50*sparkUnit(i*5))},36,${a0})`;
+      ctx.lineWidth=Math.max(1.4,W/1080*(1.4+sparkUnit(i*3)*2.8));
+      ctx.beginPath();ctx.moveTo(cx+Math.cos(ang)*rad*0.96,cy+Math.sin(ang)*rad*0.96);
+      ctx.lineTo(cx+Math.cos(ang)*(rad+len),cy+Math.sin(ang)*(rad+len));ctx.stroke()}
+    ctx.restore();
+    ctx.save();ctx.globalAlpha=eclipse;ctx.fillStyle='#000';
+    ctx.beginPath();ctx.arc(cx,cy,rad,0,6.2832);ctx.fill();
+    const rim=ctx.createRadialGradient(cx,cy,rad*0.86,cx,cy,rad*1.08);
+    rim.addColorStop(0,'rgba(0,0,0,0)');rim.addColorStop(0.7,`rgba(255,140,50,${0.18*eclipse})`);rim.addColorStop(1,'rgba(255,120,40,0)');
+    ctx.fillStyle=rim;ctx.beginPath();ctx.arc(cx,cy,rad*1.08,0,6.2832);ctx.fill();ctx.restore()}
+  // 后段：底下金色光束，外加一圈淡淡的大圆
+  if(gold>0.01){
+    const ox=W*0.5,oy=H*1.02;
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<42;i++){
+      const ang=-Math.PI*0.92+i/41*Math.PI*0.84+Math.sin(t*0.2+i)*0.01;
+      const a=gold*(0.10+0.18*sparkUnit(i*13+4));
+      ctx.strokeStyle=`rgba(255,${186+Math.round(40*sparkUnit(i*7))},80,${a})`;
+      ctx.lineWidth=Math.max(1.6,W/1080*(1.8+sparkUnit(i*11)*4.2));
+      ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ox+Math.cos(ang)*H*1.15,oy+Math.sin(ang)*H*1.15);ctx.stroke()}
+    ctx.restore();
+    ctx.save();ctx.globalAlpha=gold*0.28;ctx.strokeStyle='rgba(255,214,140,.9)';ctx.lineWidth=Math.max(1.2,W/1080*1.6);
+    ctx.beginPath();ctx.arc(W*0.5,H*0.62,Math.min(W,H)*0.46,0,6.2832);ctx.stroke();ctx.restore()}
+  // 飘着的火星：位置只由时间和编号决定
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const n=H>=W?90:60;
+  for(let i=0;i<n;i++){
+    const s=sparkHash(i*131+9),sp=0.012+sparkUnit(s)*0.03,drift=sparkUnit(s+2);
+    const x=((sparkUnit(s+1)+t*sp*0.15+Math.sin(t*0.4+i)*0.01)%1)*W;
+    const y=((sparkUnit(s+3)-t*sp*(0.35+drift))%1+1)%1*H;
+    const tw=0.35+0.65*Math.abs(Math.sin(t*(1.2+drift)+i));
+    const sz=(0.6+sparkUnit(s+4)*1.8)*(W/1080);
+    const warm=gold>0.4;
+    ctx.globalAlpha=(0.28+0.55*tw)*(0.75+0.25*eclipse);
+    ctx.fillStyle=warm?'rgba(255,220,160,.98)':'rgba(255,176,120,.95)';
+    ctx.beginPath();ctx.arc(x,y,sz*1.25,0,6.2832);ctx.fill()}
+  ctx.restore();
+  // 上下压暗，谱子更清楚
+  const vg=ctx.createLinearGradient(0,0,0,H);
+  vg.addColorStop(0,'rgba(0,0,0,.42)');vg.addColorStop(0.18,'rgba(0,0,0,0)');vg.addColorStop(0.82,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.5)');
+  ctx.fillStyle=vg;ctx.fillRect(0,0,W,H)}
+function drawCosmosSparks(X,Y,age,seed,alpha,amp){
+  if(!(alpha>0.02)||age<0||age>0.55)return;
+  const A=Math.max(0.45,amp||1),count=28;
+  for(let i=0;i<count;i++){
+    const s=sparkHash(seed+i*97+5),birth=sparkUnit(s)*0.04,a=age-birth;if(a<=0)continue;
+    const dur=0.28+sparkUnit(s+3)*0.22;if(a>=dur)continue;
+    const u=a/dur,ang=sparkUnit(s+7)*6.2831853,dist=(14+sparkUnit(s+11)*42)*A*Math.pow(u,0.5);
+    const px=X+Math.cos(ang)*dist,py=Y+Math.sin(ang)*dist*0.82+u*u*12*A;
+    const fade=Math.pow(1-u,1.05),len=(5.5+sparkUnit(s+13)*8)*A*(1-u*0.25);
+    ctx.save();ctx.translate(px,py);ctx.rotate(ang);ctx.globalAlpha=Math.min(1,alpha*fade*1.15);
+    ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1.1,1.6*A);ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(-len*0.15,0);ctx.lineTo(len,0);ctx.stroke();ctx.restore()}}
+function drawCosmosTitle(t){
+  const title=($('iTitle').value||'').trim(),comp=($('iComposer').value||'').trim(),sub=($('iSubtitle').value||'').trim();
+  if(!title&&!comp&&!sub)return;
+  const fadeIn=cosmosSmooth(0.05,0.55,t),fadeOut=1-cosmosSmooth(3.1,4.3,t),a=fadeIn*fadeOut;
+  if(a<=0.01)return;
+  const sc=Math.min(W,H)/1080,FT='"Cormorant Garamond","Noto Serif SC","Songti SC",serif';
+  ctx.save();ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.globalAlpha=a;ctx.fillStyle='#fff';
+  let y=H*0.145;
+  if(comp){ctx.font=`500 ${Math.round(22*sc)}px Barlow,"Helvetica Neue",Arial,sans-serif`;
+    const gap=Math.round(7*sc),label=comp.toUpperCase();let w=0;for(const ch of label)w+=ctx.measureText(ch).width+gap;w-=gap;
+    let x=(W-w)/2;ctx.textAlign='left';for(const ch of label){ctx.fillText(ch,x,y);x+=ctx.measureText(ch).width+gap}ctx.textAlign='center';y+=Math.round(62*sc)}
+  if(title){ctx.font=`500 ${Math.round(64*sc)}px ${FT}`;ctx.fillText(title,W/2,y);y+=Math.round(46*sc)}
+  if(sub){ctx.font=`italic 400 ${Math.round(28*sc)}px ${FT}`;ctx.globalAlpha=a*0.88;ctx.fillText(sub,W/2,y)}
+  ctx.restore()}
+function drawCosmosScore(t,beat){
+  const geo=bandLayout(),rows=cosmosRows(),kWant=S.scale;
+  const contentH=Math.max(80,(geo.bot-geo.top)+70);
+  const topPad=H*0.20,botPad=H*0.07,avail=H-topPad-botPad,rowH=avail/rows;
+  const k=Math.max(0.55,Math.min(kWant,rowH*0.86/contentH));
+  const lw=W/k,windowW=lw;
+  let phX;
+  if(beat>=0){phX=beatToX(beat);if(endHold&&scoreNotes.length){const lb=lastNoteBeat();if(beat>lb)phX=Math.min(phX,beatToX(lb))}}
+  else phX=cursorPts[0]?cursorPts[0].x:0;
+  const camX=phX-lw*S.ph;
+  const staffY=new Set(geo.lines.map(y=>Math.round(y)));
+  const isStaff=it=>it.always&&it.h<1.6&&it.w>30&&it.text==null&&!it.draw&&staffY.has(Math.round(it.y));
+  prepDraw();
+  const rowTop=r=>topPad+r*rowH+(rowH-contentH*k)*0.5-(geo.top-36)*k;
+  // 每一叠：当前这一屏，加上后面几屏。横坐标一起走，所以几行同时往左流
+  for(let r=0;r<rows;r++){
+    const cam=camX+r*windowW,y0=rowTop(r);
+    ctx.save();ctx.beginPath();ctx.rect(0,Math.max(0,y0-8),W,rowH+16);ctx.clip();
+    ctx.translate(0,y0);ctx.strokeStyle=ctx.fillStyle='#fff';
+    ctx.lineWidth=Math.max(1,0.95*k);ctx.beginPath();
+    for(const y of geo.lines){ctx.moveTo(0,y*k+0.4);ctx.lineTo(W,y*k+0.4)}
+    ctx.stroke();
+    const paint=(it,camUse)=>{
+      if(isStaff(it))return;
+      if(it.x>camUse+lw+8||it.x+it.w<camUse-8)return;
+      if(it.kind&&!marks[it.kind])return;
+      let a=1;
+      if(!(marks.ahead||it.always||it.grow)){const dt=t-it.rt;if(dt<0)return;a=Math.min(1,dt/0.22)}
+      const m=it.m;ctx.setTransform(m.a*k,m.b*k,m.c*k,m.d*k,m.e*k-camUse*k,m.f*k+y0);
+      ctx.globalAlpha=a;ctx.fillStyle=ctx.strokeStyle='#fff';
+      if(it.draw){it.draw(ctx);return}
+      if(it.text!=null){ctx.font=it.font;ctx.textAlign=it.anchor==='middle'?'center':it.anchor==='end'?'right':'left';ctx.fillText(it.text,it.tx,it.ty);return}
+      if(it.fill)ctx.fill(it.p);
+      if(it.stroke){ctx.lineWidth=it.lw;ctx.stroke(it.p)}};
+    for(const it of drawLong)paint(it,cam);
+    {const x0=cam-LONG_W;let lo=0,hi=drawShort.length;while(lo<hi){const mid=(lo+hi)>>1;if(drawShort[mid].x<x0)lo=mid+1;else hi=mid}
+     for(let i=lo;i<drawShort.length;i++){const it=drawShort[i];if(it.x>cam+lw)break;paint(it,cam)}}
+    // 这一屏已经走过开头时，左边补上谱号，免得后面几行没有谱号
+    if(geo.hdrRight>geo.hdrLeft+1&&cam>geo.hdrRight+8){
+      const pin=geo.hdrLeft-6;
+      ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#140308';
+      const hw=Math.min(W*0.28,(geo.hdrRight-pin)*k+10);
+      ctx.globalAlpha=0.28;ctx.fillRect(0,y0,hw,rowH);ctx.globalAlpha=1;
+      ctx.save();ctx.beginPath();ctx.rect(0,y0,hw+8,rowH);ctx.clip();
+      for(const it of items)if(it.hdr&&!isStaff(it))paint(it,pin);
+      ctx.restore()}
+    ctx.restore()}
+  // 左右淡出：用暗色盖住，不把星云背景擦成透明
+  ctx.save();
+  let fade=ctx.createLinearGradient(0,0,W*0.08,0);fade.addColorStop(0,'rgba(12,2,4,.82)');fade.addColorStop(1,'rgba(12,2,4,0)');
+  ctx.fillStyle=fade;ctx.fillRect(0,0,W*0.08,H);
+  fade=ctx.createLinearGradient(W*0.93,0,W,0);fade.addColorStop(0,'rgba(12,2,4,0)');fade.addColorStop(1,'rgba(12,2,4,.78)');
+  ctx.fillStyle=fade;ctx.fillRect(W*0.93,0,W*0.07,H);ctx.restore();
+  // 后半段出现竖线：谱子从右往左经过它
+  const lineA=cosmosSmooth(0.42,0.52,Math.max(0,Math.min(1,t/cosmosDuration())));
+  if(lineA>0.02){
+    const x=Math.round(W*S.ph)+0.5,yA=rowTop(0)+geo.top*k-18*k,yB=rowTop(rows-1)+geo.bot*k+22*k;
+    ctx.save();ctx.globalAlpha=lineA*0.9;ctx.strokeStyle='rgba(255,255,255,.92)';ctx.lineWidth=Math.max(1.1,W/1080*1.35);
+    ctx.beginPath();ctx.moveTo(x,yA);ctx.lineTo(x,yB);ctx.stroke();ctx.restore()}
+  // 正在响的音发白光，并迸出短火星
+  ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  if(glowOn&&S.glow>0){
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    const R=30*k*S.glowSize;
+    for(const hd of heads){
+      const age=t-hd.rt,t1=hd.t1||hd.rt+0.45;
+      if(age<-0.02)continue;
+      const row=Math.floor((hd.cx-camX)/windowW);
+      if(row<0||row>=rows)continue;
+      const X=(hd.cx-camX-row*windowW)*k,Y=rowTop(row)+hd.cy*k;
+      if(X<-R*2||X>W+R*2)continue;
+      if(sparkOn&&age>=0&&age<0.55)drawCosmosSparks(X,Y,age,sparkId(hd.cx,hd.cy),Math.min(1.1,S.glow),Math.max(0.45,S.spark||1));
+      if(t>t1)continue;
+      const attack=Math.min(1,Math.max(0,age)/0.05),release=Math.min(1,Math.max(0,(t1-t)/0.16));
+      const a=attack*release*Math.min(1,S.glow)*(0.62+0.38*(hd.w||1)),sz=R*0.9;
+      ctx.globalAlpha=Math.min(0.85,a);ctx.drawImage(bloomSprite,X-sz,Y-sz,sz*2,sz*2);
+      ctx.globalAlpha=Math.min(0.7,a);ctx.drawImage(bloomSprite,X-sz*0.4,Y-sz*0.4,sz*0.8,sz*0.8)}
+    ctx.restore()}
+  drawCosmosTitle(t)}
 function drawFrame(at){
   const t=(at??now())+S.lead,beat=timeToBeat(t);GL_BEAT=beat;
   // 背景：先整块涂黑（视频画面画不出来时也不会把上一帧留在画面上叠影），再画视频
   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
   ctx.fillStyle=bgMode==='green'?'#00b140':'#000';ctx.fillRect(0,0,W,H);
+  if(scoreStyle==='cosmos'){drawCosmosBg(t)}
+  else{
   const fw=bgFrame?bgFrame.f.displayWidth:video.videoWidth,fh=bgFrame?bgFrame.f.displayHeight:video.videoHeight;
   if(bgMode==='green'||(!bgFrame&&(bgMode==='black'||!videoReady()||video.readyState<2))){}
   else if(!(fw>0&&fh>0)){if(!bgFrame)warnNoPicture()}   // 视频有声音但浏览器解不出画面
@@ -2670,10 +2855,17 @@ function drawFrame(at){
     else{ctx.translate(dx+dw/2,dy+dh/2);ctx.rotate(rot*Math.PI/180);const uw=rot%180?dh:dw,uh=rot%180?dw:dh;ctx.drawImage(bgFrame.f,-uw/2,-uh/2,uw,uh)}
     ctx.restore();
     if(layoutMode!=='full'){const yb=layoutMode==='scoreTop'?R.y:R.y+R.h;ctx.fillStyle='rgba(255,255,255,.14)';ctx.fillRect(0,yb-1,W,2)}}   // 两块之间一条细线
+  }
   if(!items.length){if(!exporting)drawGuide();return}
   if(aligning&&!exporting&&hadAlign){alignBadge=aligning}   // 换视频重新对齐：谱子照常显示（用上一次的对齐），顶上放个小提示
   else if(aligning&&!exporting){ctx.save();ctx.fillStyle='rgba(0,0,0,.55)';const sc=Math.min(W,H)/1080,fs=Math.round(34*sc);ctx.font=`400 ${fs}px "Noto Serif SC","PingFang SC",sans-serif`;const tw=ctx.measureText(aligning).width;
     ctx.fillRect((W-tw)/2-fs,H*S.y-fs*1.6,tw+fs*2,fs*2.6);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(aligning,W/2,H*S.y-fs*0.3);ctx.restore();return}   // 正在对齐：谱子还没对上，先不显示
+  if(scoreStyle==='cosmos'){
+    drawCosmosScore(t,beat);
+    if(alignBadge&&aligning&&!exporting){const sc=Math.min(W,H)/1080,fs=Math.round(26*sc),txt='正在重新对齐…';ctx.save();ctx.font=`500 ${fs}px -apple-system,"PingFang SC",sans-serif`;const tw=ctx.measureText(txt).width;
+      ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(W/2-tw/2-fs*0.8,fs*0.8,tw+fs*1.6,fs*1.9);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,W/2,fs*1.75);ctx.restore()}
+    if(exporting&&!isMember())drawWatermark();
+    return}
   const k=S.scale,lw=W/k;                      // 可视宽度（乐谱坐标）
   let phX;
   if(beat>=0){phX=beatToX(beat);if(endHold&&scoreNotes.length){const lb=lastNoteBeat();if(beat>lb)phX=Math.min(phX,beatToX(lb))}}   // 结尾停住：最后一个音弹完，谱子停在那儿
@@ -3084,28 +3276,44 @@ function markScoreStyle(){document.querySelectorAll('[data-sstyle]').forEach(b=>
   const h=$('sstyleHint');if(!h)return;
   h.textContent=scoreStyle==='band'
     ?'正在用「琴键上白谱」：深色带子贴在琴键上方，白音符叠在视频上。谱号和拍号钉在左边，音符往左流，正在弹的音发白光，白光过后碎光散开。开头从黑淡入，结尾淡出。高度和大小还能在左边画面上拖，或到「02 画面」里调。副标题在「01 素材」里改。'
-    :'标准白谱：白音符直接叠在画面上，谱号跟着谱子一起流走。要做成参考视频那样，点「琴键上白谱」。'}
+    :scoreStyle==='cosmos'
+    ?'正在用「星云叠谱」：竖屏，不显示演奏视频。钢琴谱的上下两行仍一起走，后面几段谱叠在下面，整叠往左流。正在响的音发白光并迸出火星。背景先是暗红星云，中间出现黑盘和光芒，后段变成金色光束，并出现一条竖线。开头显示标题。标题、作者、副标题在「01 素材」里改。'
+    :'标准白谱：白音符直接叠在画面上，谱号跟着谱子一起流走。要做成参考视频那样，点「琴键上白谱」。想看星云背景和叠在一起的谱行，点「星云叠谱」。'}
 function applyScoreStyle(style){
-  if(style!=='band'&&style!=='classic'||style===scoreStyle)return;
-  if(style==='band'){
-    lookBeforeBand=getLook();scoreStyle='band';
-    setMarks({roman:false,pedal:false,chord:true,ahead:true,slur:true,slurGrow:false,dyn:true,gliss:true});
-    glowOn=true;glowStyle='bloom';sparkOn=true;titleMode='keep';endHold=true;zoomMode='off';
-    markGlow();markEnd();markMarks();markZoomAll();
-    if(orientNow!=='portrait'){const b=document.querySelector('[data-orient="portrait"]');if(b)b.click()}
-    if(layoutMode!=='full'){const b=document.querySelector('[data-layout="full"]');if(b)b.click()}
-    fitMode='cover';markFit();bgMode='video';markBg();
-    for(const id of ['sCropL','sCropR','sCropT','sCropB'])setSlider(id,0);
-    setSlider('sCropZ',1);setSlider('sCropX',0.5);setSlider('sCropY',0.5);
-    setSlider('sShadow',0);setSlider('sPH',0.30);setSlider('sGlow',1.15);setSlider('sGlowSize',1.2);setSlider('sSpark',1.7);
-    setSlider('sScale',orientNow==='portrait'?1.72:1.05);setSlider('sY',orientNow==='portrait'?0.355:0.16);
-    status('已换成「琴键上白谱」。谱子在琴键上方的深色带子里，正在弹的音发白光，随后碎光散开');
-  }else{
+  if((style!=='band'&&style!=='classic'&&style!=='cosmos')||style===scoreStyle)return;
+  if(style==='classic'){
     const prev=lookBeforeBand;lookBeforeBand=null;
     if(prev){prev.scoreStyle='classic';applyLook(prev,true)}
     else{scoreStyle='classic';sparkOn=false;if(glowStyle==='bloom'){glowStyle='soft';markGlow()}}
     scoreStyle='classic';
     status('已换回标准白谱');
+  }else{
+    if(scoreStyle==='classic')lookBeforeBand=getLook();
+    if(style==='band'){
+      scoreStyle='band';
+      setMarks({roman:false,pedal:false,chord:true,ahead:true,slur:true,slurGrow:false,dyn:true,gliss:true});
+      glowOn=true;glowStyle='bloom';sparkOn=true;titleMode='keep';endHold=true;zoomMode='off';
+      markGlow();markEnd();markMarks();markZoomAll();
+      if(orientNow!=='portrait'){const b=document.querySelector('[data-orient="portrait"]');if(b)b.click()}
+      if(layoutMode!=='full'){const b=document.querySelector('[data-layout="full"]');if(b)b.click()}
+      fitMode='cover';markFit();bgMode='video';markBg();
+      for(const id of ['sCropL','sCropR','sCropT','sCropB'])setSlider(id,0);
+      setSlider('sCropZ',1);setSlider('sCropX',0.5);setSlider('sCropY',0.5);
+      setSlider('sShadow',0);setSlider('sPH',0.30);setSlider('sGlow',1.15);setSlider('sGlowSize',1.2);setSlider('sSpark',1.7);
+      setSlider('sScale',orientNow==='portrait'?1.72:1.05);setSlider('sY',orientNow==='portrait'?0.355:0.16);
+      status('已换成「琴键上白谱」。谱子在琴键上方的深色带子里，正在弹的音发白光，随后碎光散开');
+    }else{
+      scoreStyle='cosmos';
+      setMarks({roman:false,pedal:false,chord:false,ahead:true,slur:true,slurGrow:false,dyn:true,gliss:true});
+      glowOn=true;glowStyle='bloom';sparkOn=true;titleMode='intro';endHold=true;zoomMode='off';
+      markGlow();markEnd();markMarks();markZoomAll();
+      if(orientNow!=='portrait'){const b=document.querySelector('[data-orient="portrait"]');if(b)b.click()}
+      orientMode='portrait';applyOrient();
+      if(layoutMode!=='full'){const b=document.querySelector('[data-layout="full"]');if(b)b.click()}
+      setSlider('sShadow',0);setSlider('sPH',0.46);setSlider('sGlow',1.25);setSlider('sGlowSize',1.15);setSlider('sSpark',1.15);
+      setSlider('sScale',1.85);
+      status('已换成「星云叠谱」。竖屏星云背景，几行谱一起往左流，正在响的音发白光并迸出火星');
+    }
   }
   markScoreStyle();scheduleSave()}
 document.querySelectorAll('[data-sstyle]').forEach(b=>b.onclick=()=>applyScoreStyle(b.dataset.sstyle));
@@ -3120,7 +3328,7 @@ function applyLook(o,withLead){if(!o)return;
   if(o.marks)Object.assign(marks,o.marks);markMarks();
   if(typeof o.glowOn==='boolean'){glowOn=o.glowOn;markGlow()}
   if(typeof o.endHold==='boolean'){endHold=o.endHold;markEnd()}
-  if(o.glowStyle)glowStyle=o.glowStyle;if(typeof o.sparkOn==='boolean')sparkOn=o.sparkOn;else if(o.glowStyle)sparkOn=o.glowStyle==='bloom';if(o.titleMode)titleMode=o.titleMode;if(o.scoreStyle==='band'||o.scoreStyle==='classic')scoreStyle=o.scoreStyle;if(typeof o.subtitle==='string')$('iSubtitle').value=o.subtitle;markGlow();markScoreStyle();
+  if(o.glowStyle)glowStyle=o.glowStyle;if(typeof o.sparkOn==='boolean')sparkOn=o.sparkOn;else if(o.glowStyle)sparkOn=o.glowStyle==='bloom';if(o.titleMode)titleMode=o.titleMode;if(o.scoreStyle==='band'||o.scoreStyle==='classic'||o.scoreStyle==='cosmos')scoreStyle=o.scoreStyle;if(typeof o.subtitle==='string')$('iSubtitle').value=o.subtitle;markGlow();markScoreStyle();
   if(o.zoomMode){zoomMode=o.zoomMode;markZoomAll()}
   if(o.bgMode){bgMode=o.bgMode;markBg()}
   if(o.fitMode){fitMode=o.fitMode;markFit()}
