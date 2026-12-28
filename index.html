@@ -859,7 +859,7 @@ const VEC=(()=>{
       const rests=S.filter(s=>s.t==='rest').map(r=>({x:r.x,y:r.y,dur:r.v,rest:true,staff:staffOf(r.y),grace:r.size<normal*0.8}));
       // 小号休止符：旁边有小音符（提示声部 / 装饰）才跟着当小音符；单独一个小休止符是排版缩小的普通休止符，要算拍子
       for(const r of rests)if(r.grace&&!chords.some(c=>c.grace&&c.staff===r.staff&&Math.abs(c.x-r.x)<sp*4))r.grace=false;
-      for(const r of rests){const ds=dotsAll.filter(d=>!d.used&&d.x>r.x+sp*0.8&&d.x<r.x+sp*3&&Math.abs(d.y-r.y)<sp*1.6);if(ds.length){r.dur*=1.5;ds.forEach(d=>d.used=true)}}
+      for(const r of rests){const ds=dotsAll.filter(d=>!d.used&&d.x>r.x+sp*0.8&&d.x<r.x+sp*3&&Math.abs(d.y-r.y)<sp*1.6);if(ds.length){r.dur*=ds.length>=2?1.75:1.5;ds.forEach(d=>d.used=true)}}
       // 谱号（行首 + 行中）、调号、拍号
       const clefs=stvs.map((s,i)=>{const l=S.filter(c=>c.t==='clef'&&staffOf(c.y)===i).sort((a,b)=>a.x-b.x).map(c=>({x:c.x,sign:c.v,base:c.v==='G'?30:c.v==='F'?18:24}));
         if(!l.length||l[0].x>s.x0+sp*6)l.unshift({x:-1e9,sign:i?'F':'G',base:i?18:30});else l[0].x=-1e9;return l});
